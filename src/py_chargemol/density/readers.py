@@ -15,14 +15,9 @@ import numpy as np
 import numpy.typing as npt
 
 from py_chargemol.ddec6 import StrPath
-from py_chargemol.density.grid import (
-    NSHELLS,
-    ZERO,
-    DensityGrid,
-    atomic_samples,
-    sum_radial_weights,
-)
-from py_chargemol.density.references import core_reference_density
+from py_chargemol.density._parallel import parallel_grid
+from py_chargemol.density.core import reference_core_grid
+from py_chargemol.density.grid import ZERO, DensityGrid, atomic_samples
 from py_chargemol.elements import symbol_to_number
 from py_chargemol.units import BOHR_PER_ANGSTROM
 
@@ -58,14 +53,11 @@ def _provisional_total_density(grid: DensityGrid) -> FloatArray:
 
 def _reference_core_density(grid: DensityGrid) -> FloatArray:
     """Sample reference cores before their integrated populations are corrected."""
-    radial = np.zeros((grid.natoms, NSHELLS))
-    for atom, (number, count) in enumerate(
-        zip(grid.atomic_numbers, np.asarray(grid.core_electrons), strict=True)
-    ):
-        if count:
-            radial[atom] = core_reference_density(int(number), int(count))
-    core = sum_radial_weights(radial, atomic_samples(grid), grid.density.size)
-    return np.asarray(core.reshape(grid.density.shape), dtype=np.float64)
+    samples = atomic_samples(grid)
+    with parallel_grid(samples, grid.density.shape[0]) as workers:
+        return reference_core_grid(grid, samples, workers=workers).reshape(
+            grid.density.shape
+        )
 
 
 @dataclass(slots=True)

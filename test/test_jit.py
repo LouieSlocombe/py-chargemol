@@ -2,6 +2,8 @@
 
 import inspect
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event, Lock
 from types import SimpleNamespace
 
 import pytest
@@ -63,3 +65,37 @@ def test_compilation_is_lazy_cached_and_uses_strict_arithmetic(
     assert add(3, right=4) == 7
     assert imports == ["numba"]
     assert options == [{"cache": True, "nogil": True, "fastmath": False}]
+
+
+def test_first_parallel_calls_share_a_dispatcher(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    waiting = Event()
+    lock = Lock()
+    imports: list[str] = []
+
+    class ObservedLock:
+        def __enter__(self) -> None:
+            if not lock.acquire(blocking=False):
+                waiting.set()
+                lock.acquire()
+
+        def __exit__(self, *_args: object) -> None:
+            lock.release()
+
+    def load(name: str) -> SimpleNamespace:
+        imports.append(name)
+        assert waiting.wait(timeout=5)
+        return SimpleNamespace(njit=lambda **_kwargs: lambda function: function)
+
+    monkeypatch.setattr(_jit, "ENABLED", True)
+    monkeypatch.setattr(_jit, "import_module", load)
+    monkeypatch.setattr(_jit, "Lock", ObservedLock)
+
+    @_jit.jit
+    def increment(value: int) -> int:
+        return value + 1
+
+    with ThreadPoolExecutor(2) as pool:
+        assert list(pool.map(increment, [2, 5])) == [3, 6]
+    assert imports == ["numba"]

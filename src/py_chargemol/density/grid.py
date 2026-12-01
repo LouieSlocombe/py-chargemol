@@ -10,6 +10,7 @@ import numpy.typing as npt
 
 from py_chargemol import _jit
 from py_chargemol.density._kernels import add_radial_weights
+from py_chargemol.density._parallel import GridWorkers, ScatterSlab
 from py_chargemol.units import BOHR_PER_ANGSTROM
 
 NSHELLS = 100
@@ -312,10 +313,26 @@ def _squared_component(
 
 
 def sum_radial_weights(
-    weights: npt.NDArray[np.float64], samples: Sequence[RadialSample], size: int
+    weights: npt.NDArray[np.float64],
+    samples: Sequence[RadialSample],
+    size: int,
+    *,
+    workers: GridWorkers | None = None,
 ) -> npt.NDArray[np.float64]:
     """Accumulate radial atomic weights, including repeated periodic images."""
     result = np.zeros(size)
+    if workers is not None:
+        atoms = tuple(zip(weights, samples, strict=True))
+
+        def add_slab(slab: ScatterSlab) -> None:
+            for atom, points in slab:
+                radial, sample = atoms[atom]
+                add_radial_weights(
+                    radial, sample.indices[points], sample.shells[points], result
+                )
+
+        workers.scatter(add_slab)
+        return result
     for radial, sample in zip(weights, samples, strict=True):
         if _jit.ENABLED:
             add_radial_weights(radial, sample.indices, sample.shells, result)

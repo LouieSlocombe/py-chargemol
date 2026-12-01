@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
+import numpy.typing as npt
 
 from py_chargemol import _jit
 from py_chargemol.density._kernels import (
@@ -16,6 +17,7 @@ from py_chargemol.density._kernels import (
     assigned_core_values,
     core_shell_sums,
 )
+from py_chargemol.density._parallel import GridWorkers, ScatterSlab
 from py_chargemol.density.convergence import DEFAULT_CONVERGENCE, ConvergenceOptions
 from py_chargemol.density.errors import CoreConvergenceError
 from py_chargemol.density.grid import (
@@ -23,17 +25,20 @@ from py_chargemol.density.grid import (
     SCALE,
     ZERO,
     AtomicSample,
+    DensityGrid,
     occupied_counts,
     reciprocal,
     shell_counts,
     sum_radial_weights,
 )
+from py_chargemol.density.references import core_reference_density
 
 __all__ = [
     "CoreConvergenceError",
     "CoreResult",
     "dominant_occupancy_correction",
     "partition_core",
+    "reference_core_grid",
     "sum_radial_weights",
 ]
 
@@ -52,6 +57,19 @@ class CoreResult:
     pseudodensity: np.ndarray
 
 
+def reference_core_grid(
+    grid: DensityGrid, samples: Sequence[AtomicSample], *, workers: GridWorkers | None
+) -> npt.NDArray[np.float64]:
+    """Sample reference cores on the flat grid before population correction."""
+    radial = np.zeros((grid.natoms, NSHELLS))
+    for atom, (number, count) in enumerate(
+        zip(grid.atomic_numbers, np.asarray(grid.core_electrons), strict=True)
+    ):
+        if count:
+            radial[atom] = core_reference_density(int(number), int(count))
+    return sum_radial_weights(radial, samples, grid.density.size, workers=workers)
+
+
 def partition_core(  # noqa: PLR0913 -- Core inputs and optional convergence settings.
     density: np.ndarray,
     core_electrons: np.ndarray,
@@ -60,6 +78,7 @@ def partition_core(  # noqa: PLR0913 -- Core inputs and optional convergence set
     pixel_volume: float,
     *,
     convergence: ConvergenceOptions = DEFAULT_CONVERGENCE,
+    workers: GridWorkers | None = None,
 ) -> CoreResult:
     """Fit core weights and correct the density to the specified occupations."""
     tolerance = convergence.charge_tolerance
@@ -70,9 +89,9 @@ def partition_core(  # noqa: PLR0913 -- Core inputs and optional convergence set
     if not np.any(core_electrons):
         return CoreResult(np.zeros_like(density), populations, weights, density * 0)
     sampled = shell_counts(samples)
-    pseudo = sum_radial_weights(weights, samples, len(density))
+    pseudo = sum_radial_weights(weights, samples, len(density), workers=workers)
     totals, counts, averages = _local_averages(
-        density, weights, pseudo, samples, sampled
+        density, weights, pseudo, samples, sampled, workers=workers
     )
     for iteration in range(convergence.weights_max_iterations):
         updated = totals * pixel_volume
@@ -81,9 +100,9 @@ def partition_core(  # noqa: PLR0913 -- Core inputs and optional convergence set
         if iteration + 1 >= _MINIMUM_CORE_ITERATIONS and change < tolerance:
             break
         weights = _decaying_weights(averages, counts)
-        pseudo = sum_radial_weights(weights, samples, len(density))
+        pseudo = sum_radial_weights(weights, samples, len(density), workers=workers)
         totals, counts, averages = _local_averages(
-            density, weights, pseudo, samples, sampled
+            density, weights, pseudo, samples, sampled, workers=workers
         )
     else:
         change = np.max(np.abs(totals * pixel_volume - populations))
@@ -101,10 +120,16 @@ def partition_core(  # noqa: PLR0913 -- Core inputs and optional convergence set
     for iteration in range(convergence.core_max_iterations):
         correction = core_electrons - populations
         adjusted = _corrected_density(
-            density, weights, pseudo, samples, correction, pixel_volume=pixel_volume
+            density,
+            weights,
+            pseudo,
+            samples,
+            correction,
+            pixel_volume=pixel_volume,
+            workers=workers,
         )
         totals, counts, averages = _local_averages(
-            adjusted, weights, pseudo, samples, sampled
+            adjusted, weights, pseudo, samples, sampled, workers=workers
         )
         populations = totals * pixel_volume
         residual = core_electrons - populations
@@ -128,13 +153,14 @@ def partition_core(  # noqa: PLR0913 -- Core inputs and optional convergence set
                         if iteration + 1 >= DEFAULT_CONVERGENCE.core_max_iterations
                         else None
                     ),
+                    workers=workers,
                 )
                 if trial is not None:
                     return trial
         density = adjusted
         previous_weights, previous_residual = weights, correction
         weights = _decaying_weights(averages, counts)
-        pseudo = sum_radial_weights(weights, samples, len(density))
+        pseudo = sum_radial_weights(weights, samples, len(density), workers=workers)
     msg = "core density could not be corrected to the requested electron populations"
     raise CoreConvergenceError(
         msg, core_electrons - populations, convergence.core_max_iterations, tolerance
@@ -149,17 +175,33 @@ def _corrected_density(  # noqa: PLR0913 -- One correction of the sampled core g
     correction: np.ndarray,
     *,
     pixel_volume: float,
+    workers: GridWorkers | None = None,
 ) -> np.ndarray:
     """Adjust each atom's assigned core density and sum it back onto the grid."""
     adjusted = np.zeros_like(density)
     inverse = reciprocal(pseudo)
+    if workers is not None:
+
+        def fit_factor(radial: np.ndarray, sample: AtomicSample, delta: float) -> float:
+            values = _assigned(density, radial, inverse, sample)
+            return _correction_factor(values, delta, pixel_volume)
+
+        factors = tuple(workers.pool.map(fit_factor, weights, samples, correction))
+
+        def add_slab(slab: ScatterSlab) -> None:
+            for atom, points in slab:
+                sample = samples[atom]
+                indices = sample.indices[points]
+                values = assigned_core_values(
+                    weights[atom], density, inverse, indices, sample.shells[points]
+                )
+                add_corrected_core(values, indices, factors[atom], ZERO**2, adjusted)
+
+        workers.scatter(add_slab)
+        return adjusted
     for atom, (sample, delta) in enumerate(zip(samples, correction, strict=True)):
         values = _assigned(density, weights[atom], inverse, sample)
-        sum_cubes = np.sum(values**3)
-        largest = np.max(values, initial=0.0)
-        factor = 0.0
-        if sum_cubes > ZERO**3 and largest > ZERO:
-            factor = min(delta / (sum_cubes * pixel_volume), 0.25 / largest**2)
+        factor = _correction_factor(values, delta, pixel_volume)
         if _jit.ENABLED:
             add_corrected_core(values, sample.indices, factor, ZERO**2, adjusted)
         else:
@@ -167,6 +209,14 @@ def _corrected_density(  # noqa: PLR0913 -- One correction of the sampled core g
             corrected = significant / np.sqrt(1.0 - 2.0 * factor * significant**2)
             np.add.at(adjusted, sample.indices, corrected)
     return adjusted
+
+
+def _correction_factor(values: np.ndarray, delta: float, pixel_volume: float) -> float:
+    sum_cubes = np.sum(values**3)
+    largest = np.max(values, initial=0.0)
+    if sum_cubes > ZERO**3 and largest > ZERO:
+        return min(float(delta / (sum_cubes * pixel_volume)), float(0.25 / largest**2))
+    return 0.0
 
 
 def _tail_step(
@@ -208,9 +258,10 @@ def _check_trial(  # noqa: PLR0913 -- Reintegrate trial fields at the requested 
     *,
     tolerance: float,
     ordinary_density: np.ndarray | None,
+    workers: GridWorkers | None = None,
 ) -> CoreResult | None:
     """Independently verify the extrapolated fields before accepting a result."""
-    pseudo = sum_radial_weights(weights, samples, len(density))
+    pseudo = sum_radial_weights(weights, samples, len(density), workers=workers)
     np.maximum(density, 0, out=density)
     density[pseudo <= ZERO] = 0
     inverse = reciprocal(pseudo)
@@ -286,23 +337,27 @@ def _assigned(
     )
 
 
-def _local_averages(
+def _local_averages(  # noqa: PLR0913 -- Grid, samples and optional workers.
     density: np.ndarray,
     weights: np.ndarray,
     pseudo: np.ndarray,
     samples: Sequence[AtomicSample],
     sampled: np.ndarray,
+    *,
+    workers: GridWorkers | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Each atom's assigned total, and its shell counts and averages.
 
-    ``sampled`` holds every atom's ``shell_counts``. Works one atom at a
-    time, so no array per sample point outlives its atom.
+    ``sampled`` holds every atom's ``shell_counts``. Each worker handles one
+    atom at a time and releases its temporary point values before continuing.
     """
     totals = np.zeros(len(samples))
     counts = np.zeros_like(weights)
     averages = np.zeros_like(weights)
     inverse = reciprocal(pseudo)
-    for atom, sample in enumerate(samples):
+
+    def average_atom(atom_sample: tuple[int, AtomicSample]) -> None:
+        atom, sample = atom_sample
         if _jit.ENABLED:
             values, counts[atom], sums = core_shell_sums(
                 weights[atom],
@@ -323,6 +378,13 @@ def _local_averages(
         averages[atom] = np.divide(
             sums, counts[atom], out=np.zeros(NSHELLS), where=counts[atom] > 0
         )
+
+    if workers is None:
+        for atom_sample in enumerate(samples):
+            average_atom(atom_sample)
+    else:
+        for _ in workers.pool.map(average_atom, enumerate(samples)):
+            pass
     return totals, counts, averages
 
 

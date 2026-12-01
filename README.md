@@ -34,6 +34,11 @@ first use and caches them for later runs. To use NumPy with Numba installed,
 set `PY_CHARGEMOL_DISABLE_JIT=1` before starting Python. See the
 [first-use and repeated-run benchmarks](https://github.com/LouieSlocombe/py-chargemol/blob/main/build_tools/README.md#benchmarking-optional-numba-acceleration).
 
+With Numba installed, set `NUMBA_NUM_THREADS=4` to run large radial-weight
+and core-density passes on up to four threads. The package uses
+`OMP_NUM_THREADS` when `NUMBA_NUM_THREADS` is unset and defaults to one thread
+when neither is set. See the [thread settings and benchmark examples](https://github.com/LouieSlocombe/py-chargemol/blob/main/build_tools/README.md#benchmarking-grid-threads).
+
 ## Usage
 
 | Starting point | Python API | Command line |

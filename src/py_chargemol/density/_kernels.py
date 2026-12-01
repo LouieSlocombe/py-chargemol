@@ -1,8 +1,8 @@
 """Compiled array kernels for radial density accumulation.
 
 Keep the point order and arithmetic grouping of the NumPy implementation.
-In particular, repeated grid indices are periodic images, so these scatter
-updates must remain serial.
+Repeated grid indices are periodic images. Workers can update disjoint slabs
+while keeping each grid point's scatter updates in their original order.
 """
 
 import numpy as np

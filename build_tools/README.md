@@ -144,6 +144,15 @@ outside the reported timings. Inspect one with
 the imported package path, JIT status, and relevant environment variables so
 comparisons between checkouts can be reproduced.
 
+### Benchmarking grid threads
+
+With the Numba extra installed, set `NUMBA_NUM_THREADS` or `OMP_NUM_THREADS`
+before starting Python. `NUMBA_NUM_THREADS` takes precedence. Large radial
+weight, core correction, and local average passes share a pool capped by the
+available logical CPUs and the number of atoms. The default is one thread.
+Jobs with fewer than 1,048,576 atom-grid samples stay serial. The logger
+`py_chargemol.density._parallel` reports the selected count at INFO level.
+
 For a larger periodic workload, select `--case quartz-supercell`. It tiles the
 shipped quartz grid to 72 atoms on a 64³ grid. Use `--source /path/to/vasp/case`
 to benchmark an actual VASP calculation directory, or pass any supported density
@@ -154,6 +163,9 @@ bonds and spin while retaining charges and multipoles.
 OPENBLAS_NUM_THREADS=1 NUMBA_NUM_THREADS=1 \
   .venv/bin/python build_tools/benchmark_numba.py --case quartz-supercell \
   --charges-only --phases --output baseline.json
+OPENBLAS_NUM_THREADS=1 NUMBA_NUM_THREADS=4 \
+  .venv/bin/python build_tools/benchmark_numba.py --case quartz-supercell \
+  --charges-only --phases --output four-threads.json
 ```
 
 `--phases` reports cumulative times from a separate warmed profile for sample
@@ -163,6 +175,22 @@ Input loading is measured separately. Core partition includes the radial-weight,
 correction, and local-average calls, so those timings overlap. The Linux and
 macOS reports include process peak RSS. Run one case per process when comparing
 memory use.
+
+The charge-only quartz supercell gave these results on an Intel Core i7-14700KF
+running Linux with Python 3.14.10, NumPy 2.5.4, and Numba 0.68.1. Each analysis
+time is the median of five warmed runs. Phase timings come from a separate
+profile with the same settings.
+
+| Measurement | 1 thread | 4 threads |
+| --- | ---: | ---: |
+| Full analysis | 1.71 s | 1.34 s |
+| Core partition | 0.633 s | 0.254 s |
+| Radial weights | 0.114 s | 0.090 s |
+| Core correction | 0.378 s | 0.120 s |
+| Core local averages | 0.173 s | 0.081 s |
+| Process peak RSS | 365 MiB | 392 MiB |
+
+### Previous Numba benchmarks
 
 The expansion of the initial four Numba kernels was measured on 6 November 2026
 against commit `cf956b2`, with Numba enabled in both versions. These are complete

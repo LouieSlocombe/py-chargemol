@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from py_chargemol.ddec6 import DDEC6Analysis, OverlapPairs
+from py_chargemol.density._parallel import parallel_grid
 from py_chargemol.density.bonds import BondOrderResult, compute_bond_orders
 from py_chargemol.density.cm5 import compute_cm5
 from py_chargemol.density.convergence import DEFAULT_CONVERGENCE, ConvergenceOptions
@@ -12,6 +13,7 @@ from py_chargemol.density.core import (
     CoreResult,
     dominant_occupancy_correction,
     partition_core,
+    reference_core_grid,
 )
 from py_chargemol.density.ddec3 import partition_ddec3
 from py_chargemol.density.diagnostics import (
@@ -27,10 +29,9 @@ from py_chargemol.density.grid import (
     atomic_samples,
     nuclear_stencils,
     reciprocal,
-    sum_radial_weights,
 )
 from py_chargemol.density.partition import PartitionResult, partition_ddec6
-from py_chargemol.density.references import core_reference_density, reference_densities
+from py_chargemol.density.references import reference_densities
 from py_chargemol.density.spin import SpinResult, partition_spin
 from py_chargemol.multipoles import MultipoleMoments, total_multipole_moments
 from py_chargemol.qdr.solver import QDRResult, QDRSolver, compute_qdr_charges
@@ -227,24 +228,21 @@ def compute_ddec(
             "density units, and grid resolution"
         )
         raise ValueError(msg)
-    if grid.core_density is None:
-        raw_core = np.zeros_like(neutral)
-        for atom, (number, count) in enumerate(
-            zip(grid.atomic_numbers, core_counts, strict=True)
-        ):
-            if count:
-                raw_core[atom] = core_reference_density(int(number), int(count))
-        core_density = sum_radial_weights(raw_core, samples, grid.density.size)
-    else:
-        core_density = grid.core_density.ravel()
-    core = partition_core(
-        core_density,
-        core_counts,
-        neutral,
-        samples,
-        grid.pixel_volume,
-        convergence=convergence,
-    )
+    with parallel_grid(samples, grid.density.shape[0]) as workers:
+        core_density = (
+            reference_core_grid(grid, samples, workers=workers)
+            if grid.core_density is None
+            else grid.core_density.ravel()
+        )
+        core = partition_core(
+            core_density,
+            core_counts,
+            neutral,
+            samples,
+            grid.pixel_volume,
+            convergence=convergence,
+            workers=workers,
+        )
     total_density = grid.density.ravel() + core.density
     partitioner = partition_ddec6 if method == "ddec6" else partition_ddec3
     core_only = (

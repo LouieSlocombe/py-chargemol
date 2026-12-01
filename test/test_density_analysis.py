@@ -1,6 +1,7 @@
 """End-to-end density calculations with no external executable or data path."""
 
 import json
+import os
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
@@ -11,12 +12,14 @@ import pytest
 from py_chargemol import (
     ConvergenceOptions,
     DensityGrid,
+    _jit,
     compute_ddec,
     compute_ddec3,
     compute_ddec6,
     compute_qdr_from_density,
 )
 from py_chargemol.__main__ import main
+from py_chargemol.density import _parallel
 from py_chargemol.density.output import write_density_results
 
 
@@ -584,3 +587,31 @@ def test_quartz_reproduces_its_recorded_partition() -> None:
         rtol=1e-9,
         atol=1e-9,
     )
+
+
+@pytest.mark.skipif(not _jit.ENABLED, reason="Numba is not enabled")
+def test_threaded_quartz_preserves_ddec_results(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, grid = _density_example("quartz")
+    monkeypatch.setattr(_parallel, "_MIN_PARALLEL_POINTS", 0)
+    monkeypatch.setattr(os, "process_cpu_count", lambda: 2)
+    monkeypatch.delenv("NUMBA_DISABLE_JIT", raising=False)
+    monkeypatch.delenv("NUMBA_NUM_THREADS", raising=False)
+    monkeypatch.setenv("OMP_NUM_THREADS", "1")
+    serial = compute_ddec6(grid)
+    monkeypatch.setenv("OMP_NUM_THREADS", "2")
+    threaded = compute_ddec6(grid)
+
+    assert threaded.iterations == serial.iterations
+    for field in ("net_charges", "atomic_dipoles", "atomic_quadrupoles"):
+        np.testing.assert_array_equal(
+            getattr(threaded.analysis, field),
+            getattr(serial.analysis, field),
+            err_msg=field,
+        )
+    np.testing.assert_array_equal(threaded.atomic_densities, serial.atomic_densities)
+    np.testing.assert_array_equal(
+        threaded.overlaps.populations, serial.overlaps.populations
+    )
+    np.testing.assert_array_equal(threaded.bonds.bond_orders, serial.bonds.bond_orders)

@@ -10,6 +10,7 @@ from collections.abc import Callable
 from functools import wraps
 from importlib import import_module
 from importlib.util import find_spec
+from threading import Lock
 from typing import cast
 
 
@@ -32,16 +33,19 @@ def jit[**P, R](function: Callable[P, R]) -> Callable[P, R]:
     if not ENABLED:
         return function
     compiled: Callable[P, R] | None = None
+    lock = Lock()
 
     @wraps(function)
     def dispatch(*args: P.args, **kwargs: P.kwargs) -> R:
         nonlocal compiled
         if compiled is None:
-            numba = import_module("numba")
-            compiled = cast(
-                "Callable[P, R]",
-                numba.njit(cache=True, nogil=True, fastmath=False)(function),
-            )
+            with lock:
+                if compiled is None:
+                    numba = import_module("numba")
+                    compiled = cast(
+                        "Callable[P, R]",
+                        numba.njit(cache=True, nogil=True, fastmath=False)(function),
+                    )
         return compiled(*args, **kwargs)
 
     return dispatch

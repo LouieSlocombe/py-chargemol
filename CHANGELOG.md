@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Use multiple threads for large radial-weight, core-density correction, and
+  local-average passes when Numba is installed and `NUMBA_NUM_THREADS` or
+  `OMP_NUM_THREADS` is set. Grid updates retain their original summation order.
+  The benchmark reports phase timings for large periodic grids and custom
+  density inputs. [#21](https://github.com/LouieSlocombe/py-chargemol/issues/21)
+
+### Fixed
+
+- Reject QDR output and log paths that would overwrite a Chargemol input, and
+  keep the CLI's output and log paths separate.
+
 ## 1.2.0 — 2026-11-27
 
 ### Added
