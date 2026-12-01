@@ -43,7 +43,8 @@ With the CLI, output and log default to `DIR`. Use `--charges` and `--overlaps`
 to override input discovery. All explicit CLI paths, and Python's
 `charges_file`, `overlaps_file`, and `output_file`, resolve from the current
 working directory. Create parent directories for explicit output paths first.
-Existing output and log files with the selected names are overwritten.
+Existing output and log files with the selected names are overwritten. The input
+files, output file, and log must use separate paths.
 
 In Python, `run_qdr(DIR)` writes the XYZ file and reports progress through
 the `py_chargemol.qdr.run` logger. For a one-atom input, `run_qdr` returns

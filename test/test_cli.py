@@ -10,6 +10,7 @@ import pytest
 
 from py_chargemol import __version__
 from py_chargemol.__main__ import build_parser, main
+from py_chargemol.qdr.run import run_qdr
 
 DATE = re.compile(r" \d{4}/\d{2}/\d{2}  \d{2}:\d{2}:\d{2}")
 
@@ -119,6 +120,63 @@ def test_qdr_accepts_explicit_paths(co_inputs: Path, tmp_path: Path) -> None:
     assert exit_code == 0
     assert output.is_file()
     assert "Entering QDR program." in log.read_text()
+
+
+@pytest.mark.parametrize("option", ["--log", "--output"])
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "DDEC6_even_tempered_net_atomic_charges.xyz",
+        "overlap_populations_and_contact_exchanges.txt",
+    ],
+)
+def test_qdr_cli_preserves_its_inputs(
+    co_inputs: Path, capsys: pytest.CaptureFixture[str], option: str, filename: str
+) -> None:
+    source = co_inputs / filename
+    original = source.read_bytes()
+
+    assert main(["qdr", str(co_inputs), option, str(source)]) == 1
+
+    assert "would overwrite" in capsys.readouterr().err
+    assert source.read_bytes() == original
+
+
+def test_qdr_cli_keeps_output_and_log_separate(
+    co_inputs: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    destination = co_inputs / "qdr.xyz"
+    destination.write_text("existing output")
+
+    assert (
+        main(
+            [
+                "qdr",
+                str(co_inputs),
+                "--output",
+                str(destination),
+                "--log",
+                str(destination),
+            ]
+        )
+        == 1
+    )
+
+    assert "would overwrite" in capsys.readouterr().err
+    assert destination.read_text() == "existing output"
+
+
+def test_qdr_writer_rejects_hard_link_to_explicit_input(co_inputs: Path) -> None:
+    source = co_inputs / "custom-charge-input.xyz"
+    (co_inputs / "DDEC6_even_tempered_net_atomic_charges.xyz").rename(source)
+    original = source.read_bytes()
+    destination = co_inputs / "output.xyz"
+    destination.hardlink_to(source)
+
+    with pytest.raises(ValueError, match="would overwrite"):
+        run_qdr(co_inputs, charges_file=source, output_file=destination)
+
+    assert source.read_bytes() == original
 
 
 def test_qdr_falls_back_to_older_file_names(co_inputs: Path) -> None:

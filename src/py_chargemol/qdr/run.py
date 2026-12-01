@@ -129,7 +129,8 @@ def run_qdr(
 
     Raises:
         FileNotFoundError: If an input file is missing.
-        ValueError: If an input file is empty or malformed.
+        ValueError: If an input file is empty or malformed, or the output would
+            overwrite a Chargemol input.
     """
     directory = Path(directory)
     started = time.perf_counter()
@@ -152,6 +153,10 @@ def run_qdr(
         return None
 
     overlaps_path = _input_path(directory, overlaps_file, OVERLAP_FILES)
+    output_path = directory / OUTPUT_FILE if output_file is None else Path(output_file)
+    _check_destination(
+        output_path, _qdr_input_paths(directory, charges_file, overlaps_file)
+    )
     logger.info("Reading %s", overlaps_path)
     pairs = read_overlap_populations(overlaps_path)
     logger.info("num_overlap_values: %d", len(pairs))
@@ -176,13 +181,44 @@ def run_qdr(
     else:
         _log_moments(moments)
 
-    output_path = directory / OUTPUT_FILE if output_file is None else Path(output_file)
     write_qdr_point_charges(
         output_path, analysis, result, moments, datetime.now().astimezone()
     )
     logger.info("Wrote %s", output_path)
     logger.info("Finished QDR program in %.6f seconds", time.perf_counter() - started)
     return result
+
+
+def _qdr_input_paths(
+    directory: Path, charges_file: StrPath | None, overlaps_file: StrPath | None
+) -> tuple[Path, ...]:
+    charges = (
+        tuple(directory / name for name in CHARGE_FILES)
+        if charges_file is None
+        else (Path(charges_file),)
+    )
+    overlaps = (
+        tuple(directory / name for name in OVERLAP_FILES)
+        if overlaps_file is None
+        else (Path(overlaps_file),)
+    )
+    return charges + overlaps
+
+
+def _check_destination(destination: Path, protected: Sequence[Path]) -> None:
+    """Reject matching paths, including symlinks and hard links."""
+    resolved = destination.resolve()
+    for path in protected:
+        if resolved == path.resolve() or _same_existing_file(destination, path):
+            msg = f"{destination}: would overwrite {path}; choose a different path"
+            raise ValueError(msg)
+
+
+def _same_existing_file(first: Path, second: Path) -> bool:
+    try:
+        return first.samefile(second)
+    except FileNotFoundError:
+        return False
 
 
 def _input_path(

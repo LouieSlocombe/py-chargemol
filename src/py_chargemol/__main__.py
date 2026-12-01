@@ -11,7 +11,13 @@ from py_chargemol.density.analysis import compute_ddec
 from py_chargemol.density.convergence import DEFAULT_CONVERGENCE, ConvergenceOptions
 from py_chargemol.density.output import write_density_results
 from py_chargemol.density.workflow import JobControl, read_density, read_job_control
-from py_chargemol.qdr.run import LOG_FILE, OUTPUT_FILE, run_qdr
+from py_chargemol.qdr.run import (
+    LOG_FILE,
+    OUTPUT_FILE,
+    _check_destination,
+    _qdr_input_paths,
+    run_qdr,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -220,6 +226,12 @@ def _analyze(arguments: argparse.Namespace) -> int:
 def _qdr(arguments: argparse.Namespace) -> int:
     directory: Path = arguments.directory
     log_path: Path = arguments.log or directory / LOG_FILE
+    output: Path = arguments.output or directory / OUTPUT_FILE
+    try:
+        inputs = _qdr_input_paths(directory, arguments.charges, arguments.overlaps)
+        _check_destination(log_path, (*inputs, output))
+    except (OSError, ValueError) as error:
+        return _error(str(error))
     try:
         handler = logging.FileHandler(log_path, mode="w", encoding="utf-8")
     except OSError as error:
@@ -248,7 +260,6 @@ def _qdr(arguments: argparse.Namespace) -> int:
     if result is None:
         print("A single atom has no bonds to resorb multipoles into; nothing written.")
     else:
-        output = arguments.output or directory / OUTPUT_FILE
         print(f"Wrote QDR point charges for {len(result.charges)} atoms to {output}")
     return 0
 
