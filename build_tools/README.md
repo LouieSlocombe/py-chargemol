@@ -144,6 +144,26 @@ outside the reported timings. Inspect one with
 the imported package path, JIT status, and relevant environment variables so
 comparisons between checkouts can be reproduced.
 
+For a larger periodic workload, select `--case quartz-supercell`. It tiles the
+shipped quartz grid to 72 atoms on a 64³ grid. Use `--source /path/to/vasp/case`
+to benchmark an actual VASP calculation directory, or pass any supported density
+file. `--method ddec3` selects DDEC3 for a custom input. `--charges-only` skips
+bonds and spin while retaining charges and multipoles.
+
+```bash
+OPENBLAS_NUM_THREADS=1 NUMBA_NUM_THREADS=1 \
+  .venv/bin/python build_tools/benchmark_numba.py --case quartz-supercell \
+  --charges-only --phases --output baseline.json
+```
+
+`--phases` reports cumulative times from a separate warmed profile for sample
+construction, core partition, radial weights, core correction, local averages,
+DDEC partition, and multipoles. `--profile-dir` also enables those timings.
+Input loading is measured separately. Core partition includes the radial-weight,
+correction, and local-average calls, so those timings overlap. The Linux and
+macOS reports include process peak RSS. Run one case per process when comparing
+memory use.
+
 The expansion of the initial four Numba kernels was measured on 6 November 2026
 against commit `cf956b2`, with Numba enabled in both versions. These are complete
 analysis times after warm-up, excluding the separately measured input reading,
