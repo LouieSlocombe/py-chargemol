@@ -1,12 +1,5 @@
-# Conda environment for using py-chargemol. Install the package into it from the
-# repository root afterwards:
-#
-#   conda env create -f build_tools/environment.yml
-#   conda activate py-chargemol
-#   python -m pip install .
-#
-# Mirrors [project.dependencies] in pyproject.toml, which is the authoritative
-# dependency list. Update this file when those dependencies change.
+# Runtime dependencies. After activation, run python -m pip install . from the checkout.
+# Keep dependency floors aligned with pyproject.toml.
 name: py-chargemol
 
 channels:

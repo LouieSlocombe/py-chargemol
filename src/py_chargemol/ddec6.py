@@ -1,19 +1,8 @@
-"""Readers for the Chargemol DDEC6 output files that the QDR method needs.
+"""Read DDEC6 atomic charges, multipoles, cloud parameters, and directed overlaps.
 
-Two files are read:
-
-- ``DDEC6_net_atomic_charges.xyz`` (or ``DDEC6_even_tempered_net_atomic_charges.xyz``),
-  with the net atomic charges, atomic dipoles and quadrupoles, and electron cloud
-  penetration parameters.
-- ``overlap_populations_and_contact_exchanges.txt``, ``overlap_populations.txt``,
-  or the September 2017 ``overlap_populations.xyz``,
-  with the bond overlap populations between pairs of atoms.
-
-The layout handling follows the QDR program's Fortran list-directed reads, which skip
-blank lines. Unlike the QDR program, the atomic multipole table is found by its title
-rather than at a fixed line, because the September 2017 Chargemol release lists one
-computational parameter fewer above it than later versions. All quantities are
-converted to atomic units (bohr) on reading.
+The readers skip blank lines and find the multipole table by title to handle
+both September 2017 and later Chargemol headers. They return atomic units
+and zero-based atom indices.
 """
 
 import itertools

@@ -1,11 +1,8 @@
-"""Gaussian WFX density grids with analytic tight-primitive corrections.
+"""Gaussian WFX density grids with Chargemol's 2017 tight-primitive corrections.
 
-This implements the 2017 Chargemol Gaussian-pair grid construction in Python:
-primitive products above exponent sum five are assigned analytically to cores;
-diffuse products use nested grids, pairwise quadrature correction, and linear
-interpolation. On grids whose voxels lie along x, y and z, each product is
-built from one-dimensional factors, since Cartesian Gaussians are separable.
-No wavefunction converter or external executable is needed.
+Tight primitive products contribute analytically to the core. Diffuse
+products use grid quadrature with optional nested-grid interpolation.
+On axis-aligned grids, Cartesian Gaussians factor into three 1D functions.
 """
 
 import math
@@ -500,18 +497,16 @@ def read_wfx(
     grid_spacing: float = _GRID_SPACING,
     interpolate_diffuse: bool = True,
 ) -> DensityGrid:
-    """Construct a molecular or periodic density grid from a Gaussian WFX wavefunction.
+    """Construct a molecular or periodic density grid from a Gaussian WFX file.
 
-    Tight primitive pairs are integrated analytically to preserve core electron
-    counts and atomic multipoles. ``grid_spacing`` is in bohr and defaults to
-    Chargemol's 0.14 bohr. Cartesian primitive types through H are supported,
-    including effective core potentials and optional electron-density functions.
+    Supports Cartesian primitives through H, effective core potentials, and
+    electron-density functions. Tight pairs contribute analytically to core
+    counts and multipoles. ``grid_spacing`` defaults to 0.14 bohr.
 
-    As in Chargemol, diffuse primitive pairs are evaluated on coarser nested
-    grids and interpolated onto the final grid. ``interpolate_diffuse=False``
-    instead evaluates every pair on the final grid. This is slower, but
-    removes the interpolation error: about 2e-4 e in the ozone example's
-    charges, so results then differ from Chargemol's at that level.
+    By default, diffuse products are interpolated from nested grids as in
+    Chargemol. Set ``interpolate_diffuse=False`` to evaluate them on the final
+    grid. This takes longer and changes the ozone example's charges by about
+    2e-4 e.
     """
     if not np.isfinite(grid_spacing) or grid_spacing <= 0:
         msg = "grid_spacing must be finite and positive"

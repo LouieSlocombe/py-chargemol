@@ -2,98 +2,58 @@
 
 ## Development
 
-From a checkout, install the package in editable mode with
-[uv](https://docs.astral.sh/uv/) and the committed lockfile. Run the following
-commands from the repository root.
+From the repository root, install the editable package and tools from `uv.lock`,
+then enable the commit hooks.
 
 ```bash
 uv sync --locked
 uv run --locked prek install
 ```
 
-The hooks run Ruff, check the lockfile and workflows, and check file hygiene.
-They exclude the original worked examples and WFX input to preserve the
-distributed data. To run the checks used in CI locally, use these commands.
+Run the local checks with the same dependency lock.
 
 ```bash
 uv run --locked prek run --all-files --show-diff-on-failure
 uv run --locked mypy
 uv run --locked pytest --cov
 uv run --locked --extra numba pytest
-uv build --no-sources
 ```
 
-The NumPy test run enforces 100% line and branch coverage. The separate
-Numba run exercises compiled kernels. For a quicker edit-and-test cycle,
-run a subset such as `uv run --locked pytest test/test_density_workflow.py`.
-For tests grouped by scientific reference calculation, see the
-[validation notes](../test/README.md).
+The hooks check formatting, lint, lockfile consistency, workflows, and file
+hygiene. They exclude the original QDR fixtures and ozone WFX. The NumPy
+coverage run requires 100% line and branch coverage. For a subset, omit
+`--cov`, e.g. `uv run --locked pytest test/test_density_workflow.py`.
+[Tests by scientific reference](../test/README.md)
 
-The [CI matrix](../.github/workflows/ci.yml) runs NumPy and Numba on Linux,
-macOS, and Windows with Python 3.14 and 3.15. Linux also exercises NumPy
-with free-threaded Python 3.14 and with the lowest allowed direct dependency
-versions on standard Python 3.14. The build job checks metadata and runs
-[smoke_install.py](smoke_install.py) against isolated installs of the wheel
-and source distribution. **All checks passed** combines the required jobs
-for branch protection. See the [release guide](../RELEASE.md) for the exact
-distribution checks.
+CI tests NumPy and Numba on Linux, macOS, and Windows with Python 3.14 and 3.15.
+Linux also tests NumPy on free-threaded Python 3.14 and with the lowest allowed
+direct dependencies. The **All checks passed** job includes lint, typing, tests,
+and distribution checks. [CI matrix](../.github/workflows/ci.yml) ·
+[Wheel and source distribution checks](../RELEASE.md#prepare-and-verify)
 
-The public Python entry points are exported from
-[py_chargemol](../src/py_chargemol/__init__.py). The
-[density package](../src/py_chargemol/density/) contains the readers, grid,
-partitioning, spin, and bond calculations. The [QDR package](../src/py_chargemol/qdr/)
-contains the array interface, solver, and output writer. File discovery for
-existing Chargemol tables is in [qdr/run.py](../src/py_chargemol/qdr/run.py).
+Public imports are defined in [py_chargemol](../src/py_chargemol/__init__.py).
+The [density package](../src/py_chargemol/density/) reads and partitions grids.
+The [QDR package](../src/py_chargemol/qdr/) handles resorption, with Chargemol
+file discovery in [qdr/run.py](../src/py_chargemol/qdr/run.py).
 
 ### Develop with conda
 
-With conda installed, [conda_install.sh](conda_install.sh) creates or updates the
-`py-chargemol-dev` environment from [environment-dev.yml](environment-dev.yml).
-The environment includes uv, prek, Ruff, mypy, and pytest, and installs
-py-chargemol from this checkout in editable mode. Run these commands from the
-repository root:
+From the checkout, create or update the editable development environment.
 
 ```bash
 bash build_tools/conda_install.sh
 conda activate py-chargemol-dev
 ```
 
-To run the script from another directory, use its absolute path. Rerunning it
-updates the environment in place; it does not recreate it or prune packages
-that are absent from the environment file. Set `ENV_NAME` to use a different
-name:
+Set `ENV_NAME` to choose another environment name. The script updates an
+existing environment in place and keeps extra packages. In the active
+environment, run `prek install`, `prek run --all-files`, `mypy`, and
+`pytest --cov` directly. Source edits take effect immediately. Refresh changed
+package metadata with `python -m pip install --no-deps -e .`.
 
-```bash
-ENV_NAME=py-chargemol-test bash build_tools/conda_install.sh
-```
+### Using the package with conda
 
-With the environment active, run the development tools from the repository root:
-
-```bash
-prek install                # once: run the hooks before each commit
-prek run --all-files
-mypy
-pytest --cov                # --cov enforces 100% coverage; omit it for a subset
-uv lock                     # after changing dependencies in pyproject.toml
-```
-
-Source edits take effect immediately in an editable install. After changing
-package metadata such as the version in `pyproject.toml`, refresh the installed
-metadata from the repository root:
-
-```bash
-python -m pip install --no-deps -e .
-```
-
-For dependency changes, rerun `conda_install.sh` after updating the environment
-file so conda also resolves the new requirements.
-
-## Using the package with conda
-
-Conda is optional: `python -m pip install .` installs the package and NumPy into
-an existing Python 3.14+ environment. [environment.yml](environment.yml) creates
-a conda environment with Python, pip, and NumPy. Create it, then install the
-package with pip from the repository root:
+For a runtime environment, install from the repository root.
 
 ```bash
 conda env create -f build_tools/environment.yml
@@ -101,85 +61,63 @@ conda activate py-chargemol
 python -m pip install .
 ```
 
-These environments do not install Chargemol. py-chargemol computes DDEC
-analyses and QDR charges itself using bundled reference atomic densities.
-You supply an electron density or wavefunction from an electronic-structure
-calculation. See the [installation requirements](../README.md#installation).
-
-Conda resolves dependencies from the environment files. Keep their lower
-bounds aligned with [pyproject.toml](../pyproject.toml) and run `uv lock`
-when the project dependencies change. The [uv workflow](#development) uses
-the exact versions in `uv.lock`. Dependabot checks the lockfile, hooks, and
-Actions monthly.
+Conda resolves its own dependencies. When changing requirements, align the
+conda environment files with `pyproject.toml`, rerun the development installer,
+and refresh `uv.lock` with `uv lock`. Dependabot checks the lockfile, hooks,
+and Actions monthly. [Development environment](environment-dev.yml) ·
+[Runtime environment](environment.yml) · [Package requirements](../pyproject.toml)
 
 ## Benchmarking optional Numba acceleration
 
-[benchmark_numba.py](benchmark_numba.py) measures the shipped quartz DDEC6,
-NaCl DDEC3, and triplet-ozone DDEC6 calculations, including bonds and available
-spin. It reports input loading separately from the first analysis and repeated
-analyses in the same process; ozone loading includes WFX density construction.
-QDR and output-file writing are excluded. Install the Numba extra, then compare
-both implementations from the repository root:
+The benchmark runs quartz DDEC6, NaCl DDEC3, and triplet-ozone DDEC6 with
+bonds and available spin. It times loading (including WFX grid construction),
+the first analysis, and warmed repeats separately. Analysis timings exclude
+QDR and file output. [Benchmark script](benchmark_numba.py)
 
 ```bash
 uv sync --locked --extra numba
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
+OPENBLAS_NUM_THREADS=1 NUMBA_NUM_THREADS=1 OMP_NUM_THREADS=1 \
   .venv/bin/python build_tools/benchmark_numba.py --output numba.json
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 PY_CHARGEMOL_DISABLE_JIT=1 \
+OPENBLAS_NUM_THREADS=1 NUMBA_NUM_THREADS=1 OMP_NUM_THREADS=1 PY_CHARGEMOL_DISABLE_JIT=1 \
   .venv/bin/python build_tools/benchmark_numba.py --output numpy.json
 ```
 
-Use `--case quartz`, `--case nacl3`, or `--case ozone` to select one input,
-and `--repeat 5` to change the number of warmed runs. Compare the median repeated
-analysis times as well as the first-use time. First use can load existing disk
-caches; to measure compilation, run one case in a fresh process with
-`NUMBA_CACHE_DIR` set to a new empty directory. When running all cases together,
-later cases may reuse kernels already compiled by earlier ones. Keep thread
-settings, dependencies, and inputs identical between comparisons, and run the
-benchmarks sequentially without other CPU-intensive work.
-
-`--profile-dir profiles` also saves a separate warmed `cProfile` run per case,
-outside the reported timings. Inspect one with
-`python -m pstats profiles/quartz.prof`. JSON output includes dependency versions,
-the imported package path, JIT status, and relevant environment variables so
-comparisons between checkouts can be reproduced.
+- Select `--case quartz`, `nacl3`, or `ozone`, or pass `--source PATH` for a
+  density file or VASP directory. `--method ddec3` overrides the partition.
+- Use `--repeat 5` for five warmed runs. Compare medians for identical inputs,
+  dependencies, and thread settings on an idle machine. For cold compilation,
+  run one case per process with `NUMBA_CACHE_DIR` set to a fresh empty
+  directory. Otherwise the first analysis can reuse disk or in-process caches.
+- `--phases` profiles a separate warmed run for sample construction, core and
+  DDEC partitions, radial weights, core corrections, local averages, and
+  multipoles. The core total includes its subphases. `--profile-dir profiles`
+  also saves profiles, e.g. `python -m pstats profiles/quartz.prof`.
+- The JSON records dependency versions, package path, JIT status, and thread
+  settings. For peak RSS on Linux or macOS, compare one case per process.
 
 ### Benchmarking grid threads
 
-With the Numba extra installed, set `NUMBA_NUM_THREADS` or `OMP_NUM_THREADS`
-before starting Python. `NUMBA_NUM_THREADS` takes precedence. Large radial
-weight, core correction, and local average passes share a pool capped by the
-available logical CPUs and the number of atoms. The default is one thread.
-Jobs with fewer than 1,048,576 atom-grid samples stay serial. The logger
-`py_chargemol.density._parallel` reports the selected count at INFO level.
+With Numba enabled, set `NUMBA_NUM_THREADS` before starting Python. It takes
+precedence over `OMP_NUM_THREADS` and defaults to one when both are unset.
+Large radial-weight, core-correction, and local-average passes share workers,
+up to the number of atoms and available logical CPUs. Fewer than 1,048,576
+atom-grid samples run serially. The `py_chargemol.density._parallel` logger
+reports the count at INFO level.
 
-For a larger periodic workload, select `--case quartz-supercell`. It tiles the
-shipped quartz grid to 72 atoms on a 64³ grid. Use `--source /path/to/vasp/case`
-to benchmark an actual VASP calculation directory, or pass any supported density
-file. `--method ddec3` selects DDEC3 for a custom input. `--charges-only` skips
-bonds and spin while retaining charges and multipoles.
+For the 72-atom, 64³ quartz supercell, compare one and four threads with bonds
+and spin disabled. Multipoles are still computed.
 
 ```bash
-OPENBLAS_NUM_THREADS=1 NUMBA_NUM_THREADS=1 \
-  .venv/bin/python build_tools/benchmark_numba.py --case quartz-supercell \
-  --charges-only --phases --output baseline.json
-OPENBLAS_NUM_THREADS=1 NUMBA_NUM_THREADS=4 \
-  .venv/bin/python build_tools/benchmark_numba.py --case quartz-supercell \
-  --charges-only --phases --output four-threads.json
+for threads in 1 4; do
+  OPENBLAS_NUM_THREADS=1 NUMBA_NUM_THREADS="$threads" \
+    .venv/bin/python build_tools/benchmark_numba.py --case quartz-supercell \
+    --charges-only --repeat 5 --phases --output "quartz-$threads.json"
+done
 ```
 
-`--phases` reports cumulative times from a separate warmed profile for sample
-construction, core partition, radial weights, core correction, local averages,
-DDEC partition, and multipoles. `--profile-dir` also enables those timings.
-Input loading is measured separately. Core partition includes the radial-weight,
-correction, and local-average calls, so those timings overlap. The Linux and
-macOS reports include process peak RSS. Run one case per process when comparing
-memory use.
-
-The charge-only quartz supercell gave these results on an Intel Core i7-14700KF
-running Linux with Python 3.14.10, NumPy 2.5.4, and Numba 0.68.1. Each analysis
-time is the median of five warmed runs. Phase timings come from a separate
-profile with the same settings.
+Measurements below used an Intel Core i7-14700KF on Linux with Python 3.14.10,
+NumPy 2.5.4, and Numba 0.68.1. Full analysis is the median of five warmed runs.
+Phase timings come from a separate profile.
 
 | Measurement | 1 thread | 4 threads |
 | --- | ---: | ---: |
@@ -192,25 +130,18 @@ profile with the same settings.
 
 ### Previous Numba benchmarks
 
-The expansion of the initial four Numba kernels was measured on 6 November 2026
-against commit `cf956b2`, with Numba enabled in both versions. These are complete
-analysis times after warm-up, excluding the separately measured input reading,
-QDR, and output writing; each is the median of three runs in one process.
+On November 6, 2026, the expanded kernels were compared against `cf956b2`
+with Numba enabled in both versions. These are median analysis times over
+three warmed runs on the hardware and software above, with llvmlite 0.50.0,
+`OPENBLAS_NUM_THREADS=1`, and `OMP_NUM_THREADS=1`.
 
-| Shipped input | Grid | Previous kernels | Expanded kernels | Speedup |
+| Input | Grid | Earlier kernels | Expanded kernels | Speedup |
 | --- | --- | ---: | ---: | ---: |
-| Quartz, DDEC6 | 32 × 32 × 32 | 0.562 s | 0.473 s | 1.19× |
-| NaCl, DDEC3 | 56 × 56 × 56 | 10.612 s | 3.536 s | 3.00× |
+| Quartz, DDEC6 | 32³ | 0.562 s | 0.473 s | 1.19× |
+| NaCl, DDEC3 | 56³ | 10.612 s | 3.536 s | 3.00× |
 | Triplet ozone, DDEC6 with spin | 168 × 192 × 168 | 2.525 s | 1.957 s | 1.29× |
 
-The machine used an Intel Core i7-14700KF on Linux, Python 3.14.10, NumPy 2.5.4,
-Numba 0.68.1, and llvmlite 0.50.0, with `OPENBLAS_NUM_THREADS=1` and
-`OMP_NUM_THREADS=1`. Charges, dipoles, quadrupoles, radial moments, atomic
-densities, overlaps, bond orders, and available spin arrays matched exactly;
-charge and spin iteration counts were unchanged. These measurements describe
-the shipped fixtures, not a guarantee for other systems.
-
-In a separate first-use check with a fresh Numba cache for each version, quartz
-took 1.19 s with the previous kernels and 1.60 s with the expanded kernels.
-Additional compilation can outweigh the warmed savings for a single small
-calculation. Numba remains optional, and the NumPy implementation is retained.
+Charges, multipoles, radial moments, atomic densities, overlaps, bond orders,
+spin arrays, and charge and spin iteration counts matched exactly. With a
+fresh Numba cache, the first quartz analysis took 1.19 s with the earlier
+kernels and 1.60 s with the expanded kernels.

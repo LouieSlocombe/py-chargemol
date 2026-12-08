@@ -1,10 +1,9 @@
 """Quadrupole-dipole resorbed (QDR) point charges for classical force fields.
 
-A Python port of T. A. Manz's QDR program (April 9, 2025). :func:`calculate_qdr`
-reads a Chargemol directory and returns results without writing files.
-:func:`compute_qdr_from_arrays` accepts Python lists or NumPy arrays directly;
-:func:`compute_qdr_charges` accepts the data classes in :mod:`py_chargemol.ddec6`.
-:func:`run_qdr` also writes the original program's output file.
+This port of T. A. Manz's April 9, 2025 program accepts Chargemol files
+(:func:`calculate_qdr`), arrays (:func:`compute_qdr_from_arrays`), or
+parsed DDEC6 data (:func:`compute_qdr_charges`). Use :func:`run_qdr` to
+write the output XYZ.
 """
 
 from py_chargemol.qdr.arrays import compute_qdr_from_arrays

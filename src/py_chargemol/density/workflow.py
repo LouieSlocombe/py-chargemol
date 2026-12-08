@@ -61,11 +61,10 @@ _SUPPORTED_TAGS = {
 
 @dataclass(frozen=True, slots=True)
 class JobControl:
-    """Physical metadata read from ``job_control.txt``.
+    """Input metadata, method, and output settings from ``job_control.txt``.
 
-    The external atomic-density directory is deliberately unused: reference
-    ions are bundled package resources. Charge method selection is exposed for
-    callers, while :func:`read_density` only uses density-related settings.
+    :func:`read_density` uses the grid settings. The CLI also uses the method,
+    bond-analysis, and atomic-density settings.
     """
 
     periodic: tuple[bool, bool, bool] | None = None
@@ -407,22 +406,18 @@ def read_density(  # noqa: PLR0913
     core_electrons: npt.ArrayLike | None = None,
     density_kind: DensityKind | None = None,
 ) -> DensityGrid:
-    """Read a density file or discover one in a calculation directory.
+    """Read a density file or discover one from a directory or ``job_control.txt``.
 
-    Optional ``job_control.txt`` supplies periodicity, net charge, input filename,
-    core-electron counts by atomic number, and cube density units. Explicit
-    keyword arguments take precedence. VASP and WFX infer metadata when no
-    override is supplied. Cube periodicity defaults to nonperiodic, and a
-    ``valence_density.cube`` requires explicit or job-control core counts.
+    Explicit arguments take precedence over job-control settings. For WFX,
+    explicit core counts and periodicity must agree with the wavefunction.
+    ``net_charge`` overrides the system charge for every format.
 
-    A matching ``total_density.cube`` beside a valence cube supplies its core
-    density. Collinear or three-component spin cubes are discovered there too.
-    Ambiguous unnamed inputs raise an error instead of choosing arbitrarily.
-    The ``density format`` control ``onetep`` selects bohr coordinates with
-    electrons/angstrom³ densities; ``e_per_angs3`` uses angstrom for both.
-    WFX uses its own core counts and periodicity, and explicit values for these
-    two fields must agree with the wavefunction. The net charge can be set
-    through job control or the explicit ``net_charge`` argument.
+    Cubes default to nonperiodic. Names starting with ``valence`` select
+    valence density and require per-atom or job-control core counts. A
+    neighbouring ``total_density.cube`` then supplies the core by subtraction.
+    The reader also discovers scalar or three-component spin cubes. Both
+    ``onetep`` and ``e_per_angs3`` job-control formats select electrons/Å³,
+    with coordinates in bohr and ångströms respectively.
     """
     if format not in {"auto", "cube", "vasp", "xsf", "wfx"}:
         msg = "format must be auto, cube, vasp, xsf, or wfx"

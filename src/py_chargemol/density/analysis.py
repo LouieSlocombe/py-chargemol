@@ -122,10 +122,10 @@ class DDECResult:
         )
 
     def compute_qdr(self, *, solver: QDRSolver = "cg") -> QDRResult:
-        """Resorb the computed DDEC6 multipoles into QDR point charges.
+        """Compute QDR charges from a DDEC6 partition with bond overlaps.
 
-        ``solver`` is ``"cg"`` for the QDR program's conjugate gradients, or
-        ``"direct"`` for an exact closed-form solve.
+        Use ``solver="cg"`` for conjugate gradients or ``"direct"`` for a
+        reduced linear solve per atom.
         """
         if self.method != "ddec6":
             msg = "QDR resorption requires a DDEC6 analysis"
@@ -178,20 +178,12 @@ def compute_ddec(
     compute_spin: bool = True,
     convergence: ConvergenceOptions = DEFAULT_CONVERGENCE,
 ) -> DDECResult:
-    """Compute DDEC populations, atomic multipoles, and bonds using NumPy.
+    """Partition a density grid using DDEC6 or DDEC3 and bundled atomic references.
 
-    Reference ions and core densities are package resources. No Chargemol
-    installation, external executable, or network access is used. Input density
-    still comes from an electronic-structure calculation. ``compute_bos=False``
-    skips bond orders, overlaps, corrected atomic densities, and radial moments.
-    ``compute_spin=False`` skips the spin partition and spin-gradient
-    diagnostics of a spin-polarized grid, which hold several arrays per sample
-    point and set the peak memory of a charge-only analysis. Bond orders of a
-    spin-polarized density depend on its spin partition, so skipping it
-    requires ``compute_bos=False``.
-
-    Pass a ``ConvergenceOptions`` instance to change the core iteration limits
-    or charge tolerance for this calculation.
+    Set ``compute_bos=False`` to skip bonds, overlaps, corrected atomic
+    densities, and radial moments. With bonds disabled, ``compute_spin=False``
+    also skips spin partitioning and gradient diagnostics to reduce memory use.
+    ``convergence`` sets the core iteration limits and charge tolerance.
     """
     if method not in ("ddec6", "ddec3"):
         msg = "method must be 'ddec6' or 'ddec3'"

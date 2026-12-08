@@ -508,9 +508,8 @@ def _assert_pairs_match(
 
 @pytest.mark.parametrize("method", ["DDEC6", "DDEC3"])
 def test_nacl_reproduces_its_complete_sphere_partition(method: str) -> None:
-    # Complete triclinic spheres intentionally differ from the original
-    # Chargemol bounds. Keep that original reference in nacl.json unchanged;
-    # the corrected regression was checked using independently enlarged boxes.
+    # Oversized integration boxes verified the full-sphere reference.
+    # nacl.json records the original Chargemol bounds' results.
     _, grid = _density_example("nacl")
     result = compute_ddec(grid, method=method.lower())
     path = Path(__file__).parent / "density_examples" / "nacl_full_sphere.json"
@@ -545,9 +544,7 @@ def test_nacl_reproduces_its_complete_sphere_partition(method: str) -> None:
 
 
 def test_quartz_reproduces_its_recorded_partition() -> None:
-    # The references are this package's own results (density_examples/README.md),
-    # so this catches changes rather than errors. Rounding moves them by about
-    # 1e-12, and any change to the method by far more than the tolerance.
+    # These are regression values from py-chargemol (see density_examples/README.md).
     metadata, grid = _density_example("quartz")
     result = compute_ddec6(grid)
     reference = metadata["DDEC6"]

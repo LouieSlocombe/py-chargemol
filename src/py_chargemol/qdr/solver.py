@@ -8,7 +8,7 @@ unit direction ``u_j``.
 
 The method makes two passes, each a quadrupole step followed by a dipole step. In
 every step each atom solves a small symmetric positive definite system
-``(I + B diag(c) B^T) y = t`` over its own bonds, with conjugate gradients:
+``(I + B diag(c) B^T) y = t`` over its own bonds.
 
 - Quadrupole step: ``B = w [1, ux ux, ux uy, ux uz, uy uy, uy uz, uz uz]``,
   ``c = [-1/3, 1, 2, 2, 1, 2, 1]`` and ``t = -w u^T Q_A u``. The solution moves
@@ -19,16 +19,15 @@ every step each atom solves a small symmetric positive definite system
   ``q r u / 2`` to the dipoles of both atoms.
 
 This is a port of ``module_QDR_point_charges.f08`` from T. A. Manz's QDR program
-(April 9, 2025). The Fortran solves one atom per OpenMP thread. Here every atom's
-conjugate gradient runs at once on NumPy arrays, with per-atom step lengths and
-convergence, which gives the same iterates.
+(April 9, 2025). The default conjugate-gradient solver advances all atoms on NumPy
+arrays with independent step lengths and stopping criteria.
 
 Both systems have the form ``I + F F^T`` with a factor ``F`` of rank at most five.
 In the quadrupole step ``B diag(c) B^T`` has entries ``w_j w_k ((u_j . u_k)^2 - 1/3)``,
 the Frobenius inner products of the traceless tensors ``w (u u^T - I/3)``, so ``F``
 holds their coordinates in an orthonormal basis of the five traceless symmetric
-tensors. In the dipole step ``F = B``, of rank three. Conjugate gradients therefore
-converge within six iterations, and ``solver="direct"`` instead solves exactly with
+tensors. In the dipole step ``F = B`` has rank at most three. In exact arithmetic,
+conjugate gradients converge within six iterations. ``solver="direct"`` uses
 the Woodbury identity ``(I + F F^T)^-1 = I - F (I + F^T F)^-1 F^T``, which needs only
 a 5 by 5 or 3 by 3 symmetric positive definite solve per atom.
 """
@@ -124,9 +123,8 @@ def compute_qdr_charges(
         tolerance: An atom's conjugate gradient stops once the L2 norm of its
             residual is at most this.
         solver: ``"cg"`` iterates conjugate gradients, as the QDR program does.
-            ``"direct"`` solves each atom's systems exactly in closed form; the
-            iteration limit and tolerance then do not apply, and the results
-            agree with converged conjugate gradients to rounding.
+            ``"direct"`` solves a reduced system per atom. The CG settings
+            must still be valid and do not affect the direct solve.
 
     Returns:
         The QDR point charges, residual atomic multipoles, solver statistics,

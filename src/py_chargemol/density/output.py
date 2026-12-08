@@ -303,16 +303,16 @@ def write_density_results(
     atomic_densities: bool = False,
     qdr_solver: QDRSolver = "cg",
 ) -> dict[str, Path]:
-    """Write an analysis and return paths keyed by quantity.
+    """Write a density analysis and return its output paths keyed by quantity.
 
-    Outputs include the atomic charge/multipole file, directed overlap table,
-    bond-order file, CM5 and Hirshfeld charges, three radial-moment files, and
-    spin moments when available. If bond analysis was skipped, bond, overlap,
-    and radial-moment files are omitted. ``qdr=True`` also writes resorbed charges for
-    a DDEC6 analysis, solved with ``qdr_solver`` (see ``DDECResult.compute_qdr``).
-    ``atomic_densities=True`` writes spherical atomic densities with radial
-    integration weights. Files are replaced atomically. The main DDEC charges
-    file appears after every requested output is complete.
+    Writes DDEC charges and multipoles, CM5 and Hirshfeld charges, and any
+    computed spins. Bond analysis adds bond orders, directed overlaps, and
+    radial moments. With bonds, ``atomic_densities=True`` adds spherical
+    densities and shell weights. For DDEC6 with bonds, ``qdr=True`` also
+    writes QDR charges using ``qdr_solver``.
+
+    Files are staged in ``directory`` and replaced atomically. The main DDEC
+    charges file is published last.
     """
     if result.method not in {"ddec6", "ddec3"}:
         msg = "result method must be ddec6 or ddec3"

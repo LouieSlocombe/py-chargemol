@@ -168,17 +168,16 @@ def read_cube(  # noqa: PLR0913 -- File format choices and physical metadata.
     length_unit: Literal["bohr", "angstrom"] | None = None,
     density_unit: Literal["bohr^-3", "angstrom^-3"] = "bohr^-3",
 ) -> DensityGrid:
-    """Read a scalar Gaussian cube electron-density file.
+    """Read a scalar total- or valence-density Gaussian cube.
 
-    Positive voxel counts imply bohr coordinates, negative counts angstrom;
-    ``length_unit`` overrides this convention. Density units are independent of
-    coordinate units and default to electrons/bohr³. Orbital and multi-dataset
-    cube files are rejected. ``density_kind='valence'`` requires explicit core
-    electron counts: the cube's nuclear-charge column is not reliable metadata
-    for inferring a pseudopotential. Valence density is capped at 0.03 electrons
-    per voxel, as in Chargemol. An optional matching total-density cube supplies
-    the core density by subtraction after that cap. Total-only cubes already
-    include every electron and require zero core-electron counts.
+    Positive voxel counts mean bohr, negative counts mean ångströms.
+    ``length_unit`` overrides the coordinate units. Density units are
+    independent and default to electrons/bohr³. Supply a single density grid.
+
+    A valence cube requires pseudopotential core counts for each atom. The
+    reader caps valence density at 0.03 electrons per voxel before subtracting
+    it from an optional matching ``total_density_file`` to obtain the core.
+    A total-only cube includes every electron and requires zero core counts.
     """
     if density_kind not in {"total", "valence"}:
         msg = "density_kind must be 'total' or 'valence'"
@@ -285,15 +284,16 @@ def read_vasp(
     core_electrons: npt.ArrayLike | None = None,
     net_charge: float | None = None,
 ) -> DensityGrid:
-    """Read VASP AECCAR2, CHGCAR/CHG, optional AECCAR0, and POTCAR.
+    """Read a VASP PAW density from AECCAR2 and CHGCAR or CHG.
 
-    POTCAR supplies element identities and ZVAL core counts. It may be omitted
-    only when explicit core counts and a VASP 5 element-symbol header are supplied.
-    AECCAR2 is the reconstructed valence density; CHGCAR alone is insufficient
-    for PAW DDEC analysis. Its pseudodensity is retained for the per-atom
-    integration correction. Net charge defaults to the pseudodensity integral.
-    Collinear and noncollinear spin blocks are reconstructed from CHGCAR/CHG;
-    noncollinear vectors use the optional INCAR SAXIS orientation.
+    AECCAR2 supplies reconstructed valence density. CHGCAR or CHG supplies
+    pseudo-valence density for occupancy corrections and any spin blocks.
+    By default, net charge is the expected neutral valence count minus the
+    pseudo-valence integral. Noncollinear spin uses INCAR SAXIS when present.
+
+    POTCAR supplies species and core counts (atomic number minus ZVAL).
+    A VASP 5 element-symbol header and explicit per-atom counts can replace
+    POTCAR. Optional AECCAR0 supplies core density.
     """
     directory = Path(directory)
     species = None

@@ -1,11 +1,7 @@
-"""Write the quartz density fixture, or record its DDEC6 results again.
+"""Record DDEC6 results for the stored quartz grids.
 
-``python test/density_examples/make_quartz.py VASP_DIRECTORY`` reads a VASP
-single point with py-chargemol's reader, averages each density over blocks of
-3 x 3 x 3 grid points, and writes the averaged grids and their geometry, then
-records their DDEC6 results. Without a directory, it keeps the stored grids
-and records their results again: run it so after a deliberate change to the
-method, and say why in the commit.
+Pass the original VASP directory to rebuild the grids and metadata first.
+The grid reduction averages 3-by-3-by-3 voxel blocks.
 """
 
 import argparse
@@ -69,8 +65,7 @@ def build(directory: Path) -> None:
     Raises:
         ValueError: If the grid does not divide into whole blocks.
     """
-    # Neutral: NELECT was the POTCARs' valence count. Left to the reader, the
-    # charge would be the pseudodensity's integral, off by about 2e-7.
+    # NELECT gives a neutral cell. The grid integral gives a ~2e-7 e charge.
     grid = read_vasp(directory, net_charge=0.0)
     if any(size % BLOCK for size in grid.density.shape):
         msg = f"a grid of {grid.density.shape} does not divide into blocks of {BLOCK}"
@@ -96,7 +91,7 @@ def build(directory: Path) -> None:
 
 
 def load() -> DensityGrid:
-    """The stored quartz grid."""
+    """Load the stored quartz grid."""
     metadata = json.loads(METADATA.read_text())
     fields = {}
     for name in FIELDS:
@@ -145,7 +140,12 @@ def record() -> None:
 def main() -> None:
     """Build the fixture from a VASP directory if given, then record results."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("directory", type=Path, nargs="?", help="VASP single point")
+    parser.add_argument(
+        "directory",
+        type=Path,
+        nargs="?",
+        help="VASP directory to rebuild the grids before recording results",
+    )
     arguments = parser.parse_args()
     if arguments.directory is not None:
         build(arguments.directory)

@@ -1,8 +1,7 @@
-"""Measure first-use and warmed density analyses on the shipped fixtures.
+"""Measure first-use and warmed DDEC analyses on fixtures or a supplied density.
 
-Run from a checkout with py-chargemol installed. Select the NumPy implementation
-with PY_CHARGEMOL_DISABLE_JIT=1 before starting Python. Input reading is measured
-separately, including wavefunction-to-grid construction for the ozone case.
+Input timing includes WFX grid construction. Set PY_CHARGEMOL_DISABLE_JIT=1
+before starting Python to benchmark the NumPy implementation.
 """
 
 # ruff: noqa: INP001 -- Standalone development script.

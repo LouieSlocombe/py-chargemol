@@ -1,9 +1,9 @@
-"""DDEC density partitioning and QDR charges, implemented in Python and NumPy.
+"""DDEC density partitioning and QDR point charges in Python and NumPy.
 
-Use :func:`read_density` and :func:`compute_ddec6` for density files, or
-:class:`DensityGrid` for arrays. :func:`calculate_qdr` and
-:func:`compute_qdr_from_arrays` also accept existing DDEC6 results. Computation
-does not write files or launch external programs.
+Pass a grid from :func:`read_density` or :class:`DensityGrid` to
+:func:`compute_ddec6` or :func:`compute_ddec3`. For existing DDEC6 results,
+:func:`calculate_qdr` reads Chargemol files and :func:`compute_qdr_from_arrays`
+accepts atomic multipoles and directed overlaps.
 """
 
 from py_chargemol._version import __version__

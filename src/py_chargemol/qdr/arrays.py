@@ -29,9 +29,8 @@ def compute_qdr_from_arrays(  # noqa: PLR0913 -- Each input names a physical arr
 ) -> QDRResult:
     """Compute QDR charges from in-memory data without reading or writing files.
 
-    Inputs may be Python sequences or NumPy arrays and are never modified. All
-    quantities use atomic units. Each bond must appear once from each end, with
-    opposite lattice translations; this function does not add reverse pairs.
+    Supply sequences or arrays in atomic units. Inputs are read-only to the
+    solver. Include both directions of each bond with opposite translations.
 
     Args:
         atomic_numbers: Atomic numbers from 1 to 109, shape ``(n,)``.
@@ -49,9 +48,8 @@ def compute_qdr_from_arrays(  # noqa: PLR0913 -- Each input names a physical arr
             Defaults to a nonperiodic system. A zero row is nonperiodic.
         max_cg_iterations: Positive conjugate gradient iteration limit per step.
         tolerance: Finite nonnegative residual tolerance per atom.
-        solver: ``"cg"`` for conjugate gradients, as in the QDR program, or
-            ``"direct"`` for an exact closed-form solve; see
-            :func:`compute_qdr_charges`.
+        solver: ``"cg"`` for conjugate gradients or ``"direct"`` for a direct
+            solve. See :func:`compute_qdr_charges`.
 
     Returns:
         QDR point charges, residual atomic multipoles, solver statistics, and

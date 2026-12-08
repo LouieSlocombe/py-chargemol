@@ -1,9 +1,7 @@
-"""Regression tests: the port reproduces the QDR program's worked examples.
+"""Compare CLI output with the original Fortran QDR worked examples.
 
-Each example's Chargemol input is run through the command-line interface, and the
-output is compared with the ``QDR-DDEC6_point_charges.xyz`` the Fortran program wrote,
-line by line. The text around the numbers must match exactly. The numbers may differ
-by one unit in their last printed digit, since the two programs round independently.
+Text and layout match except for the timestamp and version line. Numeric
+fields allow last-digit rounding. Solver residuals must be below 1e-10.
 """
 
 import re

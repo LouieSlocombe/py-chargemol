@@ -24,14 +24,14 @@ CHARGE_FILES: Final = (
     "DDEC6_net_atomic_charges.xyz",
     "DDEC6_even_tempered_net_atomic_charges.xyz",
 )
-"""Chargemol net atomic charge files, in the order they are looked for."""
+"""Net atomic charge filenames in discovery order."""
 
 OVERLAP_FILES: Final = (
     "overlap_populations_and_contact_exchanges.txt",
     "overlap_populations.txt",
     "overlap_populations.xyz",
 )
-"""Chargemol overlap population files, in the order they are looked for."""
+"""Overlap population filenames in discovery order."""
 
 OUTPUT_FILE: Final = "QDR-DDEC6_point_charges.xyz"
 """Name of the QDR point charge file."""
@@ -51,30 +51,24 @@ def calculate_qdr(  # noqa: PLR0913 -- Input files and solver settings.
     tolerance: float = 1e-12,
     solver: QDRSolver = "cg",
 ) -> QDRResult:
-    """Return QDR results from a Chargemol directory without writing any files.
+    """Compute QDR charges from Chargemol files and return the result in memory.
 
     Args:
-        directory: Directory holding the Chargemol output files.
-        charges_file: Explicit charge file, relative to the current working
-            directory or absolute. Otherwise discover :data:`CHARGE_FILES`.
-        overlaps_file: Explicit overlap file, relative to the current working
-            directory or absolute. Otherwise discover :data:`OVERLAP_FILES`.
-        max_cg_iterations: Positive conjugate gradient iteration limit per step.
-        tolerance: Finite, nonnegative residual tolerance in each atomic solve.
-        solver: ``"cg"`` for conjugate gradients, as in the QDR program, or
-            ``"direct"`` for an exact closed-form solve.
+        directory: Directory searched for charge and overlap tables.
+        charges_file: Charge file. Relative paths resolve from the working directory.
+        overlaps_file: Explicit overlap file, with the same path convention.
+        max_cg_iterations: Positive CG iteration limit per atom and step.
+        tolerance: Finite, nonnegative CG residual tolerance per atom.
+        solver: ``"cg"`` for conjugate gradients or ``"direct"`` for a direct solve.
 
     Returns:
-        Charges, residual atomic multipoles, solver statistics, and total moments
-        for nonperiodic systems. A single nonperiodic atom retains its original
-        multipoles and needs no overlap file unless one is explicitly supplied.
+        Charges, residual multipoles, solver statistics, and molecular moments
+        for nonperiodic systems. A single isolated atom needs no overlap file
+        unless one is explicitly supplied.
 
     Raises:
-        FileNotFoundError: If a required input file is missing.
-        ValueError: If the inputs or solver settings are invalid.
-
-    Use :func:`compute_qdr_charges` for data already in memory, or :func:`run_qdr`
-    to also write the QDR program's output file.
+        FileNotFoundError: If a required input is missing.
+        ValueError: If inputs or solver settings are invalid.
     """
     directory = Path(directory)
     analysis = read_ddec6_net_atomic_charges(
@@ -108,29 +102,23 @@ def run_qdr(
     output_file: StrPath | None = None,
     solver: QDRSolver = "cg",
 ) -> QDRResult | None:
-    """Compute QDR point charges for a Chargemol calculation and write them out.
-
-    Progress is logged to this module's logger. As in the QDR program, a system of
-    a single atom has nothing to resorb, so nothing is computed or written for one.
+    """Write QDR charges in the original program's XYZ layout and log progress.
 
     Args:
-        directory: Directory holding the Chargemol output files.
-        charges_file: Net atomic charge file. By default, the first of
-            :data:`CHARGE_FILES` found in ``directory``.
-        overlaps_file: Overlap population file. By default, the first of
-            :data:`OVERLAP_FILES` found in ``directory``.
-        output_file: Where to write the QDR point charges. By default,
-            :data:`OUTPUT_FILE` in ``directory``.
-        solver: ``"cg"`` for conjugate gradients, which reproduces the QDR
-            program's output, or ``"direct"`` for an exact closed-form solve.
+        directory: Directory searched for charge and overlap tables.
+        charges_file: Charge file. Relative paths resolve from the working directory.
+        overlaps_file: Explicit overlap file, with the same path convention.
+        output_file: XYZ path. Defaults to :data:`OUTPUT_FILE` in ``directory``.
+        solver: ``"cg"`` for conjugate gradients or ``"direct"`` for a direct solve.
 
     Returns:
-        The QDR results, or ``None`` for a single atom.
+        The QDR result, or ``None`` for any one-atom input. Use
+        :func:`calculate_qdr` to compute a periodic one-atom cell with image bonds.
 
     Raises:
-        FileNotFoundError: If an input file is missing.
-        ValueError: If an input file is empty or malformed, or the output would
-            overwrite a Chargemol input.
+        FileNotFoundError: If a required input is missing.
+        ValueError: If inputs or solver settings are invalid, or the output
+            would overwrite an input.
     """
     directory = Path(directory)
     started = time.perf_counter()
@@ -149,7 +137,7 @@ def run_qdr(
     else:
         logger.info("Nonperiodic system")
     if analysis.natoms == 1:
-        logger.info("A single atom has no bonds to resorb multipoles into.")
+        logger.info("Skipping QDR XYZ export for a single-atom input.")
         return None
 
     overlaps_path = _input_path(directory, overlaps_file, OVERLAP_FILES)

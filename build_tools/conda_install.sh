@@ -1,18 +1,6 @@
 #!/bin/bash
-# One-command install of the py-chargemol development conda environment: creates
-# or updates the environment from environment-dev.yml, which installs py-chargemol
-# in editable mode with its quality and test tools, then verifies the result.
-# Run from anywhere:
-#
-#   bash build_tools/conda_install.sh
-#
-# An existing environment is updated in place instead of deleted and recreated.
-# Set ENV_NAME to use a differently named environment:
-#
-#   ENV_NAME=py-chargemol-test bash build_tools/conda_install.sh
-#
-# Exit immediately on error and fail pipelines cleanly, so a broken install does
-# not fall through to the later steps and report success.
+# Create or update the editable development environment. Override its name with ENV_NAME.
+# From the repository root, run: bash build_tools/conda_install.sh
 set -eo pipefail
 
 ENV_NAME="${ENV_NAME:-py-chargemol-dev}"
@@ -27,7 +15,6 @@ fi
 
 echo "=== Initializing Conda Environment ==="
 source "$(conda info --base)/etc/profile.d/conda.sh"
-# -n overrides the name pinned inside environment-dev.yml, so ENV_NAME works.
 conda env update -n "${ENV_NAME}" -f "${SCRIPT_DIR}/environment-dev.yml"
 conda activate "${ENV_NAME}"
 

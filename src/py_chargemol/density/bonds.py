@@ -1,9 +1,7 @@
 """DDEC overlap populations, contact exchanges, and effective bond orders.
 
-The equations follow the September 2017 Chargemol bond-analysis modules by
-Thomas A. Manz and Nidia Gabaldon Limas. All integrations use electron densities
-in electrons/bohr³ and the same 100 radial shells within five angstroms used by
-the DDEC partition. No external executable is called.
+The September 2017 Chargemol equations of Thomas A. Manz and Nidia Gabaldon
+Limas use densities in electrons/bohr³ and 100 radial shells within 5 Å.
 """
 
 import itertools

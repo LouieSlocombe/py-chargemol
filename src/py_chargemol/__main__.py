@@ -24,7 +24,7 @@ def build_parser() -> argparse.ArgumentParser:
     """Create the command-line argument parser."""
     parser = argparse.ArgumentParser(
         prog="py-chargemol",
-        description="Compute DDEC atomic populations and QDR charges in Python.",
+        description="Compute DDEC atomic charges and QDR point charges.",
     )
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -33,10 +33,8 @@ def build_parser() -> argparse.ArgumentParser:
         "qdr",
         help="compute quadrupole-dipole resorbed (QDR) point charges",
         description=(
-            "Compute quadrupole-dipole resorbed (QDR) point charges from the "
-            "DDEC6_net_atomic_charges.xyz and "
-            "overlap_populations_and_contact_exchanges.txt files that Chargemol "
-            f"writes, and save them to {OUTPUT_FILE}."
+            "Resorb Chargemol DDEC6 multipoles into point charges using directed "
+            "bond overlaps. Write the QDR XYZ and computation log."
         ),
     )
     qdr.add_argument(
@@ -66,20 +64,22 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("cg", "direct"),
         default="cg",
         help=(
-            "linear solver: conjugate gradients as in the QDR program (default), "
-            "or an exact closed-form solve"
+            "use conjugate gradients (default, as in the QDR program) "
+            "or solve a reduced linear system per atom"
         ),
     )
     analyze = commands.add_parser(
         "analyze",
         help="compute DDEC charges and QDR directly from an electron density",
         description=(
-            "Partition an electron-density grid in Python, using bundled atomic "
-            "reference densities, and write the DDEC and QDR results."
+            "Partition a density or wavefunction and write DDEC results. "
+            "DDEC6 with bond analysis also writes QDR point charges by default."
         ),
     )
     analyze.add_argument(
-        "source", type=Path, help="density file or calculation directory"
+        "source",
+        type=Path,
+        help="density file, calculation directory, or job_control.txt",
     )
     analyze.add_argument(
         "--format",
@@ -117,7 +117,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         choices=(0, 1),
         metavar=("A", "B", "C"),
-        help="periodic directions: 1 for periodic, 0 for nonperiodic",
+        help="set each axis to 1 (periodic) or 0 (nonperiodic)",
     )
     analyze.add_argument(
         "--core-electrons",
@@ -138,9 +138,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path(),
         help="directory for result files (default: current working directory)",
     )
-    analyze.add_argument(
-        "--no-qdr", action="store_true", help="write only the DDEC analysis"
-    )
+    analyze.add_argument("--no-qdr", action="store_true", help="skip QDR point charges")
     analyze.add_argument(
         "--qdr-solver",
         choices=("cg", "direct"),
@@ -258,7 +256,9 @@ def _qdr(arguments: argparse.Namespace) -> int:
         handler.close()
 
     if result is None:
-        print("A single atom has no bonds to resorb multipoles into; nothing written.")
+        print(
+            f"Single-atom input, nothing written to {output}. Log saved to {log_path}."
+        )
     else:
         print(f"Wrote QDR point charges for {len(result.charges)} atoms to {output}")
     return 0

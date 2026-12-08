@@ -1,9 +1,5 @@
-# Conda environment for developing py-chargemol: everything in environment.yml,
-# plus the build, quality, and test tools, with py-chargemol installed editable.
-# Create or update it with build_tools/conda_install.sh.
-#
-# Mirrors pyproject.toml, which is the authoritative dependency list and sets the
-# version floors. Update this file when those dependencies change.
+# Editable development install. Run build_tools/conda_install.sh from the checkout.
+# Keep dependency floors aligned with pyproject.toml.
 name: py-chargemol-dev
 
 channels:
@@ -17,9 +13,7 @@ dependencies:
   # [project.dependencies]
   - numpy>=2.3.3
 
-  # [dependency-groups] dev: locking, quality, and test
-  # uv provides the lockfile and build commands; the uv_build backend is
-  # configured separately in pyproject.toml.
+  # Development tools and test dependencies
   - uv>=0.12.24,<0.13
   - mypy>=2.4.0
   - prek>=0.5.5
@@ -28,6 +22,5 @@ dependencies:
   - pytest-cov>=7.1.0
 
   - pip:
-      # pip runs from this directory, so `..` is the repository root. Editable,
-      # so changes to the source take effect without reinstalling.
+      # pip resolves this path from the environment file's directory.
       - --editable ..

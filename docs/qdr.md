@@ -1,28 +1,26 @@
 # QDR point charges
 
-QDR uses DDEC6 atomic dipoles, quadrupoles, and directed bond overlap
-populations to redistribute charge between bonded atoms. The resulting charges
-serve as atom-centred point charges for classical force fields. Use the
-original DDEC6 charges for chemical interpretation of electron transfer.
-If your starting point is an electron density or wavefunction, follow the
-[density workflow](density.md#run-the-triplet-ozone-example).
+Quadrupole-dipole resorption (QDR) redistributes charge between bonded atoms
+using DDEC6 dipoles, quadrupoles, and directed overlap populations. Use the
+resulting point charges for atom-centred force fields and the original DDEC6
+charges to interpret electron transfer. To start from an electron density or
+wavefunction, see the [density workflow](density.md#run-the-triplet-ozone-example).
 
 ## Start with Chargemol output
 
-Run this example from the repository root with py-chargemol installed.
-The CO fixture has DDEC6 charges of +0.132034 e on carbon and −0.132034 e on
-oxygen. Inspect the conversion to QDR in memory with `calculate_qdr`.
+From the repository root, calculate QDR charges for carbon monoxide. DDEC6
+assigns +0.132034 e to C and −0.132034 e to O. Resorption changes their signs.
 
 ```python
 from py_chargemol import calculate_qdr
 
 result = calculate_qdr("test/worked_examples/CO_molecule")
-print(result.charges.round(6))  # [-0.003964  0.003964]
-print(result.atomic_dipoles)  # residual atomic dipoles, in e·bohr
+print(result.charges.round(6))  # [-0.003964  0.003964] e
+print(result.atomic_dipoles)  # residual atomic dipoles in e·bohr
 ```
 
-To produce the XYZ file and run log with the CLI, give each an output path
-outside the reference fixture. Run these commands from the same repository root.
+To write the XYZ and log while preserving the reference fixture, give the CLI
+separate output paths.
 
 ```bash
 mkdir -p results/co
@@ -31,32 +29,30 @@ py-chargemol qdr test/worked_examples/CO_molecule \
   --log results/co/QDR_charges_computation_logfile.txt
 ```
 
-`py-chargemol qdr DIR` and `calculate_qdr(DIR)` look for the first existing
-file in each row below. Both use the working directory when `DIR` is omitted.
+`py-chargemol qdr DIR`, `calculate_qdr(DIR)`, and `run_qdr(DIR)` default to
+the current directory. Each selects the first existing filename in each row.
 
 | Input | Filenames in discovery order |
 | --- | --- |
 | Charges, multipoles, and geometry | `DDEC6_net_atomic_charges.xyz`, `DDEC6_even_tempered_net_atomic_charges.xyz` |
 | Directed overlaps | `overlap_populations_and_contact_exchanges.txt`, `overlap_populations.txt`, `overlap_populations.xyz` |
 
-With the CLI, output and log default to `DIR`. Use `--charges` and `--overlaps`
-to override input discovery. All explicit CLI paths, and Python's
-`charges_file`, `overlaps_file`, and `output_file`, resolve from the current
-working directory. Create parent directories for explicit output paths first.
-Existing output and log files with the selected names are overwritten. The input
-files, output file, and log must use separate paths.
+The CLI writes both files in `DIR` by default. Override inputs with `--charges`
+and `--overlaps`. Explicit paths, including Python's `charges_file`,
+`overlaps_file`, and `output_file`, resolve from the working directory. Create
+output parents first. Existing outputs are overwritten. The XYZ and log must be
+distinct from each other and from the inputs.
 
-In Python, `run_qdr(DIR)` writes the XYZ file and reports progress through
-the `py_chargemol.qdr.run` logger. For a one-atom input, `run_qdr` returns
-`None` and the CLI writes only the log. Use `calculate_qdr` to obtain arrays
-in that case. An isolated atom keeps its input charge and multipoles and
-needs no overlap file. A periodic one-atom cell requires an overlap file
-because an atom can bond to its periodic images.
+`run_qdr` writes the XYZ and logs progress through `py_chargemol.qdr.run`.
+For any one-atom cell it skips the XYZ and returns `None`. The CLI writes only
+the log. To compute a one-atom result, use `calculate_qdr`. An isolated atom
+keeps its input charge and multipoles and needs no overlap file. A periodic
+cell needs the overlap file to account for bonds to images of the same atom.
 
 ## Compute from arrays
 
-Use this entry point if another program already supplies DDEC6 results in
-memory. The following two-atom input is synthetic.
+Pass Python sequences or NumPy arrays as keyword arguments. This synthetic
+two-atom example supplies one overlap row for each direction of the bond.
 
 ```python
 from py_chargemol import compute_qdr_from_arrays
@@ -71,76 +67,49 @@ result = compute_qdr_from_arrays(
     atom2=[1, 0],
     populations=[0.5, 0.5],
 )
-print(result.charges)
 ```
 
-All arguments are keyword-only. For `n` atoms and `m` directed overlap pairs,
-supply Python sequences or NumPy arrays with the following shapes.
-
-| Argument | Shape | Meaning and units |
+| Argument | Shape | Meaning for `n` atoms and `m` directed pairs |
 | --- | --- | --- |
 | `atomic_numbers` | `(n,)` | Atomic numbers 1–109 |
-| `positions` | `(n, 3)` | Cartesian coordinates in bohr |
-| `net_charges` | `(n,)` | DDEC6 net atomic charges in e |
-| `atomic_dipoles` | `(n, 3)` | DDEC6 atomic dipoles in e·bohr |
+| `positions` | `(n, 3)` | Cartesian positions in bohr |
+| `net_charges` | `(n,)` | DDEC6 charges in e |
+| `atomic_dipoles` | `(n, 3)` | DDEC6 dipoles in e·bohr |
 | `atomic_quadrupoles` | `(n, 6)` | Traceless DDEC6 quadrupoles in e·bohr², ordered `xx, xy, xz, yy, yz, zz` |
-| `atom1`, `atom2` | `(m,)` | Zero-based owner and partner indices |
-| `populations` | `(m,)` | Bond overlap populations in e |
-| `translations` | `(m, 3)` | Integer lattice translations of the partner atom, default all zeros |
-| `lattice_vectors` | `(3, 3)` | Cell vectors as rows, in bohr, default all zeros |
+| `atom1`, `atom2` | `(m,)` | Zero-based owner and partner indices (on disk, indices start at 1) |
+| `populations` | `(m,)` | Overlap populations in e, equal in both directions |
+| `translations` | `(m, 3)` | Integer lattice translations of the partner. Default zeros. |
+| `lattice_vectors` | `(3, 3)` | Cell vectors as rows in bohr. A zero row marks a nonperiodic direction. Default zeros. |
 
-Supply one row from each end of a bond, with the same overlap population.
-For an owner `i`, partner `j`, and translation `t`, the displacement is
-`positions[j] + t @ lattice_vectors - positions[i]`. The reverse row has
-owner `j`, partner `i`, and translation `-t`. A zero lattice-vector row marks
-a nonperiodic direction. The overlap table on disk numbers atoms starting at 1.
-
-When working with files in Python, use the readers to convert positions from
-ångströms to bohr, unpack the quadrupole columns, and convert the pair indices.
-The parsed objects can go straight to the solver.
-
-```python
-from pathlib import Path
-
-from py_chargemol import (
-    compute_qdr_charges,
-    read_ddec6_net_atomic_charges,
-    read_overlap_populations,
-)
-
-co = Path("test/worked_examples/CO_molecule")
-analysis = read_ddec6_net_atomic_charges(
-    co / "DDEC6_even_tempered_net_atomic_charges.xyz"
-)
-pairs = read_overlap_populations(co / "overlap_populations_and_contact_exchanges.txt")
-result = compute_qdr_charges(analysis, pairs)
-```
+For owner `i`, partner `j`, and translation `t`, the displacement is
+`positions[j] + t @ lattice_vectors - positions[i]`. The reverse row uses
+`j`, `i`, and `-t`. If you have parsed Chargemol files with
+`read_ddec6_net_atomic_charges` and `read_overlap_populations`, pass their
+results to `compute_qdr_charges(analysis, pairs)`. The readers already convert
+coordinates, quadrupole components, and indices.
 
 ## Read the result and check the solver
 
-Every computation entry point returns a `QDRResult`. Its `charges`,
-`atomic_dipoles`, and `atomic_quadrupoles` are the resorbed point charges and
-the residual atomic moments, in the same units and shapes as the corresponding
-input arrays. The written XYZ starts with coordinates in ångströms and QDR
-charges in e, followed by the residual multipoles and electron-cloud parameters.
+`QDRResult.charges` holds the point charges. `atomic_dipoles` and
+`atomic_quadrupoles` hold the residual moments, with the input shapes and units.
+The XYZ starts with positions in ångströms and charges in e, followed by
+residual multipoles and electron-cloud parameters.
 
-For a molecule, `result.moments` gives total moments about the centre of mass
-at three levels. Compare `moments.charges.dipole_magnitude` with
-`moments.with_dipoles.dipole_magnitude` to see the contribution of the residual
-dipoles. Use `moments.with_quadrupoles.quadrupole_tensor` for the full molecular
-quadrupole. Each level exposes the dipole vector, its magnitude, the five
-quadrupole components, the traceless tensor, and its eigenvalues. For periodic
-systems, `result.moments` is `None`.
+For molecules, `result.moments` gives totals about the centre of mass. Compare
+`moments.charges.dipole_magnitude` with `moments.with_dipoles.dipole_magnitude`
+to see the effect of residual dipoles. `moments.with_quadrupoles.quadrupole_tensor`
+includes all atomic multipoles. Each level gives the dipole vector and magnitude,
+five quadrupole components, the traceless tensor, and its eigenvalues. Periodic
+systems return `None` for `moments`.
 
-The default solver (`solver="cg"`) follows the original QDR program. With
-`calculate_qdr`, `compute_qdr_charges`, or `compute_qdr_from_arrays`, set
-`max_cg_iterations` (default 10) and `tolerance` (default `1e-12`) to control
-each atomic solve. `result.cg_iterations` is the largest iteration count for
-any atom in any step. The tolerance applies per atom, while
-`result.residual_norm` reports the largest final L2 norm across steps with
-all atoms' residuals combined.
+The default `solver="cg"` uses conjugate gradients as in the original program.
+`calculate_qdr`, `compute_qdr_charges`, and `compute_qdr_from_arrays` accept
+`max_cg_iterations` (default 10) and `tolerance` (default `1e-12`) per atom
+and step. `result.cg_iterations` is the largest iteration count across atoms
+and steps. `result.residual_norm` is the largest per-step L2 norm with all
+atoms' final residuals combined.
 
-`solver="direct"` solves a reduced 5×5 or 3×3 system per atom and reports zero
-CG iterations. It agrees with converged CG to rounding in the regression
-tests. Select it with `--solver direct` for the QDR CLI, `--qdr-solver direct`
-for the density CLI, or `qdr_solver="direct"` in `write_density_results`.
+`solver="direct"` solves a 5×5 quadrupole or 3×3 dipole system per atom and
+reports zero CG iterations. It agrees with converged CG to rounding in the
+regression tests. Use `--solver direct` with `qdr`, `--qdr-solver direct` with
+`analyze`, or `qdr_solver="direct"` with `write_density_results`.

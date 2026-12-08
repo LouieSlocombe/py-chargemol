@@ -1,63 +1,41 @@
 # Numerical validation
 
-The suite runs offline using the reference densities installed with the
-package and the fixtures in this directory. Run these commands from the
-repository root with the development environment installed.
+Run these checks from the repository root in the development environment. The
+suite uses bundled inputs and reference densities and runs offline.
 
-| What to check | Command |
+| Comparison | Command |
 | --- | --- |
-| QDR output against all six original examples | `python -m pytest test/test_worked_examples.py` |
-| Periodic NaCl and quartz from stored density arrays | `python -m pytest test/test_density_analysis.py -k 'nacl or quartz'` |
-| Molecular charges, spins, and bonds from the triplet ozone WFX | `python -m pytest test/test_density_bonds.py -k ozone_triplet` |
-| Bundled atomic-density files and reference-ion interpolation | `python -m pytest test/test_references.py` |
+| Six original QDR worked examples | `python -m pytest test/test_worked_examples.py` |
+| Periodic NaCl and quartz density grids | `python -m pytest test/test_density_analysis.py -k 'nacl or quartz'` |
+| Triplet ozone WFX against Chargemol 3.5 | `python -m pytest test/test_density_bonds.py -k ozone_triplet` |
+| Atomic-density archive integrity, interpolation, and reshaping | `python -m pytest test/test_references.py` |
 
 ## Density calculations
 
-- **Triplet ozone.** The WFX is an original Chargemol 3.5 input. Charges,
-  dipoles, quadrupoles, spins, overlaps, and bond orders are compared with
-  the distributed output at the precision of the corresponding table.
-- **Bulk NaCl.** The original VASP example has an oblique primitive cell.
-  py-chargemol uses reciprocal-lattice bounds to cover the full integration
-  sphere. This changes the sodium charge by about 2.5 × 10⁻⁵ e for DDEC6 and
-  7 × 10⁻⁶ e for DDEC3 relative to Chargemol. The tests use corrected
-  reference values checked against larger integration boxes. Both sets of
-  results are retained.
-- **Alpha-quartz.** The low-symmetry cell exercises per-pair bond orders,
-  Hirshfeld and CM5 charges, and radial moments. Its reference is a recorded
-  py-chargemol calculation, useful for detecting numerical changes.
+Ozone uses output distributed with Chargemol, NaCl uses a full-sphere integration
+cross-check, and quartz uses a recorded py-chargemol result. Fixture notes
+give provenance, numerical tolerances, and regeneration instructions.
+[Density fixtures](density_examples/README.md) · [Atomic reference data](../src/py_chargemol/density/data/README.md)
 
-For fixture provenance, tolerances, and quartz regeneration instructions, see
-the [density fixture notes](density_examples/README.md). The 1,897 original
-reference-ion and core-density files are checked byte for byte by SHA-256.
-Their source and radial resolution are documented with the
-[packaged archives](../src/py_chargemol/density/data/README.md).
-
-The Python density engine reports failed charge-partition convergence and
-negative valence populations as errors. Its grid checks permit coarse grids
-for numerical experiments and differ from Chargemol's negative-density
-thresholds. Check grid convergence for the physical quantities of interest.
-Quadrupole eigenvalues use the complete tensor, including analytic WFX
-corrections. For periodic, effective-core, and ghost-centre WFX inputs the
-suite checks analytic cases and conservation. Full external reference
-calculations for these cases are outside the fixture set. Development
-comparisons also used the supplied CP2K water and four Gaussian ozone examples.
+The density tests cover failed charge-partition convergence, negative valence
+populations, and quadrupole eigenvalues including analytic WFX corrections.
+Periodic, effective-core, and ghost-centre WFX tests use analytic cases and
+conservation checks. Development comparisons also used the CP2K water and
+four Gaussian ozone examples. The grid checks allow coarse grids and use
+different negative-density thresholds from Chargemol. Test the quantities
+of interest under grid refinement.
 
 ## QDR output compatibility
 
-The [six worked examples](worked_examples/) contain the original Chargemol
-inputs and reference QDR output from T. A. Manz's April 9, 2025 program.
-The regression runs the CLI on a temporary copy and compares the output line
-by line. Numeric fields allow rounding in the last printed digit. Reference
-and computed solver residuals must each be below `1e-10`. The version line
-identifies py-chargemol and the timestamp reflects the run.
+Each worked-example test runs the CLI on a fixture copy and compares the XYZ with
+output from T. A. Manz's April 9, 2025 QDR program. Text and layout must
+match, allowing for the package version and run timestamp. Numeric fields
+allow rounding in the last printed digit. Both solver residual norms must
+be below `1e-10`. [Original inputs and outputs](worked_examples/)
 
-The reader finds the multipole table by its title, accommodating the
-different header lengths in the September 2017 Chargemol release and later
-files. When a five-character atom or pair count overflows to `*****`, the
-reader recovers the count from the table rows. Other numeric overflows
-raise errors with file and line information where available.
-
-The solver uses NumPy arrays across atoms, 64-bit pair indices and
-translations, and `numpy.linalg.eigvalsh` for quadrupole eigenvalues. The
-XYZ writer uses LF line endings. The log contains timings and solver
-diagnostics in the Python logger's layout.
+The reader locates the multipole table by title across the September 2017
+and later layouts. It recovers an overflowed five-character atom or pair count
+(`*****`) from the rows and rejects other numeric overflows. The solver uses
+64-bit pair indices and lattice translations and `numpy.linalg.eigvalsh` for
+quadrupole eigenvalues. The XYZ uses LF line endings. The Python log reports
+timings and solver diagnostics.
