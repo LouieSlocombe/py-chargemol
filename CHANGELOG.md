@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.1 — 2026-12-11
+
+- The density and QDR guides and CLI help clarify accepted inputs, solver
+  choices, and output files.
+- For a single-atom input, `py-chargemol qdr` now reports which XYZ file it
+  skipped and where it saved the computation log.
+
 ## 1.3.0 — 2026-12-01
 
 - Large Numba radial-weight, core-correction, and local-average passes can use
