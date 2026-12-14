@@ -303,6 +303,27 @@ def test_hdf5_structure_output(tmp_path: Path, result: DDECResult) -> None:
     np.testing.assert_array_equal(frame.pbc, result.analysis.periodic)
     assert "REF_energy" not in frame.info
     assert "REF_forces" not in frame.arrays
+    assert not any("fermi" in key for key in frame.info)
+    assert not {"homo", "lumo", "band_gap"}.intersection(frame.info)
+
+    # Reattach the independently parsed DDEC6 file to a labelled geometry.
+    del frame.arrays["atomic_multipoles"]
+    labels = {
+        "REF_fermi_level": 0.0,
+        "REF_fermi_level_raw": -0.25,
+        "REF_fermi_level_midgap": 0.0,
+        "homo": -1.0,
+        "lumo": 1.0,
+        "band_gap": 2.0,
+        "fermi_level_reference": "vasp_cell_average",
+        "fermi_level_policy": "auto",
+        "fermi_level_convention": "midgap",
+        "fermi_level_units": "eV",
+        "fermi_level_gap_threshold": 0.1,
+    }
+    frame.info.update(labels)
+    ddec6.attach_ddec6(frame, reference)
+    assert {key: frame.info[key] for key in labels} == labels
     previous = outputs["hdf5"].read_bytes()
     with pytest.raises(ValueError, match="total charge"):
         write_density_results(result, tmp_path, hdf5=True, total_charge=123.0)

@@ -90,5 +90,10 @@ Install `py-chargemol[hdf5]` and add a current `mace-scf/src` directory to
 The HDF5 companion holds the geometry, periodic axes, charge and nine
 `atomic_multipoles` columns in MACE-SCF order and units. It uses the same
 charge and geometry checks as the VASP and ORCA converters. It contains
-no energy or force labels. Density inputs and the original DDEC files
+no energy, force, band-edge or Fermi-level labels. DDEC6 supplies
+multipoles only. When attaching them to an existing electronic-structure
+frame, preserve its selected and raw Fermi values, units, reference and
+selection policy. An unlabelled molecular frame keeps its target absent.
+
+Density inputs and the original DDEC files
 retain their native formats. This option is specific to DDEC6.
