@@ -138,6 +138,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path(),
         help="directory for result files (default: current working directory)",
     )
+    analyze.add_argument(
+        "--hdf5",
+        action="store_true",
+        help="also write DDEC6.h5 with MACE-SCF multipoles",
+    )
     analyze.add_argument("--no-qdr", action="store_true", help="skip QDR point charges")
     analyze.add_argument(
         "--qdr-solver",
@@ -185,6 +190,8 @@ def _analyze(arguments: argparse.Namespace) -> int:
             read_job_control(control_path) if control_path.is_file() else JobControl()
         )
         method = arguments.method or control.charge_type or "ddec6"
+        if arguments.hdf5 and method != "ddec6":
+            return _error("HDF5 structure export requires DDEC6", command="analyze")
         atomic_densities = (
             control.print_atomic_densities
             if arguments.atomic_densities is None
@@ -212,6 +219,8 @@ def _analyze(arguments: argparse.Namespace) -> int:
             qdr=method == "ddec6" and not arguments.no_qdr and compute_bos,
             atomic_densities=bool(atomic_densities) and compute_bos,
             qdr_solver=arguments.qdr_solver,
+            hdf5=arguments.hdf5,
+            total_charge=grid.net_charge,
         )
     except (OSError, ValueError) as error:
         return _error(str(error), command="analyze")

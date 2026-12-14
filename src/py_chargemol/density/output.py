@@ -4,6 +4,7 @@ import sqlite3
 from collections.abc import Iterable
 from contextlib import closing, suppress
 from datetime import UTC, datetime
+from importlib import import_module
 from pathlib import Path
 from stat import S_IMODE
 from tempfile import TemporaryDirectory
@@ -295,13 +296,51 @@ def format_atomic_densities(result: DDECResult) -> str:
     return "\n".join(lines) + "\n"
 
 
-def write_density_results(
+def _write_hdf5(
+    result: DDECResult, charges: Path, path: Path, total_charge: float | None
+) -> None:
+    """Use the training reader for sign, units, ordering and charge checks."""
+    if result.method != "ddec6":
+        msg = "HDF5 structure export requires DDEC6"
+        raise ValueError(msg)
+    analysis = result.analysis
+    try:
+        ase = import_module("ase")
+        reader = import_module("mace_scf.data.ddec6")
+        codec = import_module("mace_scf.data.hdf5")
+    except ImportError as exc:
+        msg = (
+            "Install py-chargemol[hdf5] and add a current mace-scf/src to "
+            "PYTHONPATH for DDEC6 HDF5 export"
+        )
+        raise ValueError(msg) from exc
+    atoms = ase.Atoms(
+        numbers=analysis.atomic_numbers,
+        positions=analysis.positions / BOHR_PER_ANGSTROM,
+        cell=analysis.lattice_vectors / BOHR_PER_ANGSTROM,
+        pbc=analysis.periodic,
+        info={
+            "multipole_scheme": "ddec6",
+            "total_charge": (
+                float(analysis.net_charges.sum())
+                if total_charge is None
+                else total_charge
+            ),
+        },
+    )
+    reader.attach_ddec6(atoms, reader.read_ddec6(charges))
+    codec.write_hdf5(path, [atoms])
+
+
+def write_density_results(  # noqa: PLR0913 - preserve keyword output controls
     result: DDECResult,
     directory: StrPath = ".",
     *,
     qdr: bool = False,
     atomic_densities: bool = False,
     qdr_solver: QDRSolver = "cg",
+    hdf5: bool = False,
+    total_charge: float | None = None,
 ) -> dict[str, Path]:
     """Write a density analysis and return its output paths keyed by quantity.
 
@@ -310,6 +349,10 @@ def write_density_results(
     radial moments. With bonds, ``atomic_densities=True`` adds spherical
     densities and shell weights. For DDEC6 with bonds, ``qdr=True`` also
     writes QDR charges using ``qdr_solver``.
+
+    With ``hdf5=True`` also write a DDEC6 structure with MACE-SCF multipoles.
+    Supply the grid's ``total_charge`` for an independent charge check. Without
+    it, the sum of the atomic charges is used.
 
     Files are staged in ``directory`` and replaced atomically. The main DDEC
     charges file is published last.
@@ -362,6 +405,14 @@ def write_density_results(
         stage = Path(temporary)
         for filename, text in texts.values():
             (stage / filename).write_text(text, encoding="utf-8", newline="\n")
+        if hdf5:
+            outputs["hdf5"] = destination / "DDEC6.h5"
+            _write_hdf5(
+                result,
+                stage / charges.name,
+                stage / outputs["hdf5"].name,
+                total_charge,
+            )
         try:
             # A SQLite write lock serializes publication across processes on all
             # supported platforms. The OS releases it even if the process dies.

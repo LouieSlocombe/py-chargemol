@@ -279,3 +279,7 @@ def test_qdr_skips_a_single_atom(
 
     assert "nothing written" in capsys.readouterr().out
     assert not (co_inputs / "QDR-DDEC6_point_charges.xyz").exists()
+
+
+def test_analyze_rejects_ddec3_hdf5(tmp_path: Path) -> None:
+    assert main(["analyze", str(tmp_path), "--method", "ddec3", "--hdf5"]) != 0

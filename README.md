@@ -82,3 +82,13 @@ prepublication citation. [QDR license](https://github.com/LouieSlocombe/py-charg
   [doi:10.1039/D4RA07900K](https://doi.org/10.1039/D4RA07900K)
 - T. A. Manz, *InteractionModels* program, 2025 version.
   [Program site](https://ddec.sourceforge.net/)
+
+## DDEC6 structure exchange
+
+Install `py-chargemol[hdf5]` and add a current `mace-scf/src` directory to
+`PYTHONPATH`. Pass `--hdf5` to `py-chargemol analyze` to also write `DDEC6.h5`.
+The HDF5 companion holds the geometry, periodic axes, charge and nine
+`atomic_multipoles` columns in MACE-SCF order and units. It uses the same
+charge and geometry checks as the VASP and ORCA converters. It contains
+no energy or force labels. Density inputs and the original DDEC files
+retain their native formats. This option is specific to DDEC6.

@@ -7,6 +7,7 @@ from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 from stat import S_IMODE
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -17,6 +18,7 @@ from py_chargemol.ddec6 import (
     read_ddec6_net_atomic_charges,
     read_overlap_populations,
 )
+from py_chargemol.density import output
 from py_chargemol.density.analysis import DDECResult
 from py_chargemol.density.bonds import BondOrderResult
 from py_chargemol.density.diagnostics import SpinGradientDiagnostics
@@ -285,3 +287,48 @@ def test_publication_lock_error_preserves_existing_output(
     with pytest.raises(OSError, match="Could not lock density output directory"):
         write_density_results(result, tmp_path)
     assert charges.read_bytes() == b"previous analysis"
+
+
+def test_hdf5_structure_output(tmp_path: Path, result: DDECResult) -> None:
+    """Retained molecular and VASP analyses match the shared training reader."""
+    codec = pytest.importorskip("mace_scf.data.hdf5")
+    ddec6 = pytest.importorskip("mace_scf.data.ddec6")
+    outputs = write_density_results(result, tmp_path, hdf5=True)
+    (frame,) = codec.read_hdf5(outputs["hdf5"])
+    reference = ddec6.read_ddec6(outputs["charges"])
+    np.testing.assert_allclose(frame.positions, reference.positions)
+    np.testing.assert_allclose(
+        frame.arrays["atomic_multipoles"], reference.multipoles, atol=1e-10
+    )
+    np.testing.assert_array_equal(frame.pbc, result.analysis.periodic)
+    assert "REF_energy" not in frame.info
+    assert "REF_forces" not in frame.arrays
+    previous = outputs["hdf5"].read_bytes()
+    with pytest.raises(ValueError, match="total charge"):
+        write_density_results(result, tmp_path, hdf5=True, total_charge=123.0)
+    assert outputs["hdf5"].read_bytes() == previous
+
+
+def test_optional_structure_codec(
+    tmp_path: Path, result: DDECResult, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    loader = Mock(side_effect=ImportError())
+    monkeypatch.setattr(output, "import_module", loader)
+    with pytest.raises(ValueError, match="requires DDEC6"):
+        write_density_results(replace(result, method="ddec3"), tmp_path, hdf5=True)
+    with pytest.raises(ValueError, match="PYTHONPATH"):
+        write_density_results(result, tmp_path, hdf5=True)
+    assert not (tmp_path / "DDEC6_net_atomic_charges.xyz").exists()
+    ase, reader, codec = Mock(), Mock(), Mock()
+    loader.side_effect = {
+        "ase": ase,
+        "mace_scf.data.ddec6": reader,
+        "mace_scf.data.hdf5": codec,
+    }.__getitem__
+    codec.write_hdf5.side_effect = lambda path, _images: path.write_bytes(b"frames")
+    for charge in (None, 1.0):
+        files = write_density_results(result, tmp_path, hdf5=True, total_charge=charge)
+        assert files["hdf5"].read_bytes() == b"frames"
+        assert ase.Atoms.call_args.kwargs["info"]["total_charge"] == (
+            result.analysis.net_charges.sum() if charge is None else charge
+        )
