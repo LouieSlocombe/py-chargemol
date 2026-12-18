@@ -141,7 +141,7 @@ def build_parser() -> argparse.ArgumentParser:
     analyze.add_argument(
         "--hdf5",
         action="store_true",
-        help="also write DDEC6.h5 with MACE-SCF multipoles",
+        help="also write the structure and atomic multipoles to DDEC6.h5",
     )
     analyze.add_argument("--no-qdr", action="store_true", help="skip QDR point charges")
     analyze.add_argument(

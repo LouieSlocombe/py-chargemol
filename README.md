@@ -85,15 +85,15 @@ prepublication citation. [QDR license](https://github.com/LouieSlocombe/py-charg
 
 ## DDEC6 structure exchange
 
-Install `py-chargemol[hdf5]` and add a current `mace-scf/src` directory to
-`PYTHONPATH`. Pass `--hdf5` to `py-chargemol analyze` to also write `DDEC6.h5`.
-The HDF5 companion holds the geometry, periodic axes, charge and nine
-`atomic_multipoles` columns in MACE-SCF order and units. It uses the same
-charge and geometry checks as the VASP and ORCA converters. It contains
-no energy, force, band-edge or Fermi-level labels. DDEC6 supplies
-multipoles only. When attaching them to an existing electronic-structure
-frame, preserve its selected and raw Fermi values, units, reference and
-selection policy. An unlabelled molecular frame keeps its target absent.
+Pass `--hdf5` to `py-chargemol analyze` to write `DDEC6.h5` alongside the
+native DDEC6 files. Install `py-chargemol[hdf5]` and either install the
+structure converter or add its `src` directory to `PYTHONPATH`. To select a
+particular converter, set `PY_CHARGEMOL_HDF5_BACKEND` to the Python package
+name that provides `data.ddec6` and `data.hdf5`.
 
-Density inputs and the original DDEC files
-retain their native formats. This option is specific to DDEC6.
+The file contains the geometry, periodic axes, total charge and nine
+`atomic_multipoles` columns. The converter checks the geometry and charge
+and sets the multipole order and units. DDEC6 supplies no energy, force,
+band-edge or Fermi-level labels. When attaching multipoles to an existing
+frame, preserve its selected and raw Fermi values, units, reference and
+selection policy. Leave unlabelled frames unlabelled.

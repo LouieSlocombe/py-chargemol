@@ -5,6 +5,7 @@ import sqlite3
 from collections.abc import Callable
 from contextlib import closing
 from dataclasses import replace
+from importlib.metadata import EntryPoint
 from pathlib import Path
 from stat import S_IMODE
 from unittest.mock import Mock
@@ -291,8 +292,11 @@ def test_publication_lock_error_preserves_existing_output(
 
 def test_hdf5_structure_output(tmp_path: Path, result: DDECResult) -> None:
     """Retained molecular and VASP analyses match the shared training reader."""
-    codec = pytest.importorskip("mace_scf.data.hdf5")
-    ddec6 = pytest.importorskip("mace_scf.data.ddec6")
+    backend = output._hdf5_backend()  # noqa: SLF001
+    if backend is None:
+        pytest.skip("No DDEC6 HDF5 backend available")
+    codec = pytest.importorskip(f"{backend}.data.hdf5")
+    ddec6 = pytest.importorskip(f"{backend}.data.ddec6")
     outputs = write_density_results(result, tmp_path, hdf5=True)
     (frame,) = codec.read_hdf5(outputs["hdf5"])
     reference = ddec6.read_ddec6(outputs["charges"])
@@ -330,21 +334,49 @@ def test_hdf5_structure_output(tmp_path: Path, result: DDECResult) -> None:
     assert outputs["hdf5"].read_bytes() == previous
 
 
+def test_hdf5_backend_discovery(
+    tmp_path: Path, result: DDECResult, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("PY_CHARGEMOL_HDF5_BACKEND", raising=False)
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    scripts = [EntryPoint("other", "other.cli:main", "console_scripts")]
+    monkeypatch.setattr(output, "entry_points", Mock(return_value=scripts))
+    data = tmp_path / "converter" / "data"
+    data.mkdir(parents=True)
+    (data / "ddec6.py").touch()
+    with pytest.raises(ValueError, match="PYTHONPATH"):
+        write_density_results(result, tmp_path, hdf5=True)
+    (data / "hdf5.py").touch()
+    assert output._hdf5_backend() == "converter"  # noqa: SLF001
+
+    scripts.append(
+        EntryPoint("run", "installed.cli.run_chargemol:main", "console_scripts")
+    )
+    with pytest.raises(ValueError, match="Multiple HDF5 backends"):
+        write_density_results(result, tmp_path, hdf5=True)
+    monkeypatch.setenv("PY_CHARGEMOL_HDF5_BACKEND", "converter")
+    assert output._hdf5_backend() == "converter"  # noqa: SLF001
+    monkeypatch.delenv("PY_CHARGEMOL_HDF5_BACKEND")
+    monkeypatch.delenv("PYTHONPATH")
+    assert output._hdf5_backend() == "installed"  # noqa: SLF001
+
+
 def test_optional_structure_codec(
     tmp_path: Path, result: DDECResult, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("PY_CHARGEMOL_HDF5_BACKEND", "converter")
     loader = Mock(side_effect=ImportError())
     monkeypatch.setattr(output, "import_module", loader)
     with pytest.raises(ValueError, match="requires DDEC6"):
         write_density_results(replace(result, method="ddec3"), tmp_path, hdf5=True)
-    with pytest.raises(ValueError, match="PYTHONPATH"):
+    with pytest.raises(ValueError, match="importable"):
         write_density_results(result, tmp_path, hdf5=True)
     assert not (tmp_path / "DDEC6_net_atomic_charges.xyz").exists()
     ase, reader, codec = Mock(), Mock(), Mock()
     loader.side_effect = {
         "ase": ase,
-        "mace_scf.data.ddec6": reader,
-        "mace_scf.data.hdf5": codec,
+        "converter.data.ddec6": reader,
+        "converter.data.hdf5": codec,
     }.__getitem__
     codec.write_hdf5.side_effect = lambda path, _images: path.write_bytes(b"frames")
     for charge in (None, 1.0):

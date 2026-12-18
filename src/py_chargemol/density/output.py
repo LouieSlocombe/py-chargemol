@@ -1,10 +1,12 @@
 """Write density analyses in the familiar Chargemol XYZ and overlap layouts."""
 
+import os
 import sqlite3
 from collections.abc import Iterable
 from contextlib import closing, suppress
 from datetime import UTC, datetime
 from importlib import import_module
+from importlib.metadata import entry_points
 from pathlib import Path
 from stat import S_IMODE
 from tempfile import TemporaryDirectory
@@ -296,6 +298,30 @@ def format_atomic_densities(result: DDECResult) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _hdf5_backend() -> str | None:
+    """Find an installed Chargemol converter or a source checkout on PYTHONPATH."""
+    if backend := os.getenv("PY_CHARGEMOL_HDF5_BACKEND"):
+        return backend
+    backends = {
+        entry.module.removesuffix(".cli.run_chargemol")
+        for entry in entry_points(group="console_scripts")
+        if entry.module.endswith(".cli.run_chargemol")
+    }
+    backends.update(
+        reader.parent.parent.name
+        for root in os.getenv("PYTHONPATH", "").split(os.pathsep)
+        if root
+        for reader in Path(root).glob("*/data/ddec6.py")
+        if reader.with_name("hdf5.py").is_file()
+    )
+    if len(backends) > 1:
+        msg = (
+            "Multiple HDF5 backends found. Set PY_CHARGEMOL_HDF5_BACKEND to select one."
+        )
+        raise ValueError(msg)
+    return next(iter(backends), None)
+
+
 def _write_hdf5(
     result: DDECResult, charges: Path, path: Path, total_charge: float | None
 ) -> None:
@@ -303,15 +329,19 @@ def _write_hdf5(
     if result.method != "ddec6":
         msg = "HDF5 structure export requires DDEC6"
         raise ValueError(msg)
+    backend = _hdf5_backend()
+    if backend is None:
+        msg = "Install a DDEC6 HDF5 backend or add its source directory to PYTHONPATH"
+        raise ValueError(msg)
     analysis = result.analysis
     try:
         ase = import_module("ase")
-        reader = import_module("mace_scf.data.ddec6")
-        codec = import_module("mace_scf.data.hdf5")
+        reader = import_module(f"{backend}.data.ddec6")
+        codec = import_module(f"{backend}.data.hdf5")
     except ImportError as exc:
         msg = (
-            "Install py-chargemol[hdf5] and add a current mace-scf/src to "
-            "PYTHONPATH for DDEC6 HDF5 export"
+            "Install py-chargemol[hdf5] and check that the DDEC6 HDF5 backend "
+            "is importable"
         )
         raise ValueError(msg) from exc
     atoms = ase.Atoms(
@@ -350,7 +380,7 @@ def write_density_results(  # noqa: PLR0913 - preserve keyword output controls
     densities and shell weights. For DDEC6 with bonds, ``qdr=True`` also
     writes QDR charges using ``qdr_solver``.
 
-    With ``hdf5=True`` also write a DDEC6 structure with MACE-SCF multipoles.
+    With ``hdf5=True`` also write the structure and DDEC6 multipoles to ``DDEC6.h5``.
     Supply the grid's ``total_charge`` for an independent charge check. Without
     it, the sum of the atomic charges is used.
 
