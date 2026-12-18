@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.4.0 — 2026-12-18
+
+- Export a DDEC6 structure and nine atomic multipole components per atom to
+  `DDEC6.h5` alongside the standard output files. Run
+  `py-chargemol analyze SOURCE --hdf5` or pass `hdf5=True` to
+  `write_density_results`. The command line checks the total charge
+  against the input grid. In Python, pass
+  `total_charge=grid.net_charge` for the same check.
+- Install `py-chargemol[hdf5]` and a compatible structure converter for this
+  optional export. The writer discovers the converter at runtime. Set
+  `PY_CHARGEMOL_HDF5_BACKEND` to choose among multiple converters.
+  [HDF5 setup and example](https://github.com/LouieSlocombe/py-chargemol/blob/v1.4.0/docs/density.md#ddec6-structure-exchange)
+- Compare DDEC6 and QDR charges in worked examples for triplet ozone and
+  carbon monoxide. The guides now group file formats, array shapes, solver
+  settings and benchmarks in collapsible sections.
+
 ## 1.3.1 — 2026-12-11
 
 - The density and QDR guides and CLI help clarify accepted inputs, solver
