@@ -18,6 +18,9 @@
 
 ## 1.2.0 — 2026-11-27
 
+<details>
+<summary>Convergence controls, diagnostic errors and atomic file replacement</summary>
+
 - `ConvergenceOptions` sets core-correction and core-weight iteration limits
   and charge tolerance per calculation. The CLI equivalents are
   `--core-max-iterations`, `--weights-max-iterations`, and `--charge-tolerance`.
@@ -34,7 +37,12 @@
   last so batch jobs can detect interrupted publication.
   [#20](https://github.com/LouieSlocombe/py-chargemol/issues/20)
 
+</details>
+
 ## 1.1.0 — 2026-11-06
+
+<details>
+<summary>Numba acceleration, the direct QDR solver, benchmarks and accuracy fixes</summary>
 
 ### Calculation options
 
@@ -97,10 +105,15 @@ These measurements compare individual optimizations against their own baselines.
 - Triclinic integration includes the full radial sphere. CM5 and WFX include
   nearby periodic images in skew cells. [#15](https://github.com/LouieSlocombe/py-chargemol/issues/15)
 
+</details>
+
 ## 1.0.0
 
 First Python and NumPy release of the Chargemol 3.5 density methods
 (September 26, 2017) and T. A. Manz's QDR program (April 9, 2025).
+
+<details>
+<summary>Supported calculations, file formats and reference tests at launch</summary>
 
 - DDEC6 and DDEC3 charges, reconstructed cores, atomic multipoles, collinear
   and noncollinear spins, bonds, overlaps, Hirshfeld and CM5 charges. Inputs
@@ -119,3 +132,5 @@ First Python and NumPy release of the Chargemol 3.5 density methods
 - Python ≥3.14 and NumPy as the sole runtime dependency. Semantic versioning
   applies to names exported from `py_chargemol` and the CLI. The original QDR
   and Chargemol licenses and method citation requirements apply.
+
+</details>

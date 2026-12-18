@@ -1,60 +1,112 @@
 # Density regression inputs
 
-NaCl and quartz each have three lossless LZMA-compressed NPZ archives. Each
-holds one array named `values`. `*_density.npz` stores reconstructed valence
-density, `*_core_density.npz` stores core density, and `*_pseudodensity.npz`
-stores PAW pseudo-valence density. Geometry is in bohr and densities are in
-electrons/bohr³. The original license and attribution apply to the Chargemol
-fixtures. [Chargemol license](../../LICENSE-CHARGEMOL)
+[Run the validation checks](../README.md) to compare your results with the
+references below. The [Chargemol licence and attribution](../../LICENSE-CHARGEMOL)
+apply to the original Chargemol inputs and results.
+
+<details>
+<summary>How to read the NaCl and quartz density grids</summary>
+
+Each system has three lossless LZMA-compressed NPZ archives. Each archive
+contains a single array named `values`. Geometry is in bohr and densities
+are in electrons/bohr³.
+
+| Filename suffix | Contents |
+| --- | --- |
+| `_density.npz` | Reconstructed valence density |
+| `_core_density.npz` | Core density |
+| `_pseudodensity.npz` | PAW pseudo-valence density |
+
+The [quartz example](../../docs/density.md#supply-density-arrays-in-python)
+shows how to load the arrays into a `DensityGrid`.
+
+</details>
 
 ## NaCl
 
-The bulk NaCl grids come from the Chargemol 3.5 VASP 5 example (September 26,
-2017). The original reference records geometry, core counts, source-file SHA-256
-hashes, and Fortran DDEC3 and DDEC6 results. [Original reference](nacl.json)
+The NaCl test checks that DDEC6 and DDEC3 integrate over the full sphere
+around each atom. In this oblique cell, the integration bounds affect the
+sodium charge even at six decimal places.
 
-In this oblique primitive cell, Chargemol's bounds of 82 grid points per axis
-miss part of the integration sphere. Reciprocal-lattice bounds extend to 87
-points. All recorded charges, multipoles, tail fits, and directed overlaps
-matched a separate py-chargemol run with oversized 110-point bounds for atomic
-and bond integrals. This checks sphere coverage. Regression tests use the
-corrected values with relative and absolute tolerances of `1e-9`.
-[Full-sphere reference](nacl_full_sphere.json)
-
-| Sodium charge (e) | Chargemol, as printed | Full sphere |
+| Method | [Chargemol as printed](nacl.json) (e) | [Full sphere](nacl_full_sphere.json) (e) |
 | --- | ---: | ---: |
 | DDEC6 | 0.843200 | 0.843175373862 |
 | DDEC3 | 0.966511 | 0.966518259602 |
 
+<details>
+<summary>Why the regression uses the full-sphere values</summary>
+
+The grids come from the bulk NaCl VASP 5 example in Chargemol 3.5
+(September 26, 2017). The [original reference](nacl.json) records geometry,
+core counts, source-file SHA-256 hashes and Fortran DDEC3 and DDEC6 results.
+
+Chargemol's bounds of 82 grid points per axis miss part of the integration
+sphere. Reciprocal-lattice bounds extend to 87 points. A separate
+py-chargemol run used 110-point bounds for both atomic and bond integrals.
+All recorded charges, multipoles, tail fits and directed overlaps matched
+the 87-point calculation. The tests use the full-sphere reference with
+relative and absolute tolerances of `1e-9`.
+
+</details>
+
 ## Triplet ozone
 
-`ozone_triplet_PW91.wfx` is the original wavefunction from Chargemol 3.5's
-`examples_to_run/GAUSSIAN_WFX_ozone_triplet_PW91_example`. Its companion
-records the input SHA-256 and distributed DDEC6 results. The regression builds
-the density from the WFX, including tight Gaussian spin contributions and their
-analytic corrections. Absolute tolerances are `6e-11` for overlaps, `5e-5`
-for individual bond orders and bond spin polarizations, and `5e-7` for charges,
-multipoles, spins, and summed bond orders. [Ozone reference](ozone_triplet_PW91.json)
+The [original wavefunction](ozone_triplet_PW91.wfx) gives DDEC6 charges of
++0.215330 e on the central oxygen and −0.107665 e on each terminal oxygen.
+The [reference file](ozone_triplet_PW91.json) records the input SHA-256
+hash and the charges, spins, multipoles and bonding results distributed
+with Chargemol 3.5.
+
+<details>
+<summary>Wavefunction source and absolute tolerances</summary>
+
+The file comes from
+`examples_to_run/GAUSSIAN_WFX_ozone_triplet_PW91_example`. The test rebuilds
+the density from the WFX, including tight Gaussian spin contributions and
+their analytic corrections.
+
+| Quantity | Absolute tolerance |
+| --- | ---: |
+| Overlap populations | `6e-11` |
+| Charges, multipoles, spins and summed bond orders | `5e-7` |
+| Individual bond orders and bond spin polarisations | `5e-5` |
+
+</details>
 
 ## Alpha-quartz
 
-The displaced primitive cell was computed with VASP 6.6.0 (PBE, PAW, 680 eV).
-Averaging 3×3×3 voxel blocks reduces the 96³ grid to 32³ while preserving
-each integral. The metadata records settings, residual magnetization, and
-SHA-256 hashes of `CHGCAR`, `AECCAR0`, `AECCAR2`, and `POTCAR`. The fixture
-omits the negligible spin grid. The original VASP files are excluded because
-POTCARs are licensed. [Quartz metadata and results](quartz.json)
+This low-symmetry covalent cell tests individual bond orders, Hirshfeld and
+CM5 charges, and radial moments. The test compares against
+[py-chargemol's own DDEC6 results](quartz.json) with relative and absolute
+tolerances of `1e-9`.
 
-Quartz tests detect changes against py-chargemol's own DDEC6 results with
-relative and absolute tolerances of `1e-9`. The low-symmetry covalent cell
-exercises individual bond orders, Hirshfeld and CM5 charges, and radial moments.
+<details>
+<summary>How the VASP calculation became a 32³ grid</summary>
 
-After an intentional method change, regenerate the `DDEC6` section of
-`quartz.json` from the stored grids, then review and explain the differences.
+The displaced primitive cell comes from a VASP 6.6.0 calculation (PBE,
+PAW, 680 eV). Averaging 3×3×3 voxel blocks reduces the 96³ grid to 32³
+while preserving each density integral. The fixture omits the negligible
+spin grid.
+
+The [metadata](quartz.json) records calculation settings, residual
+magnetisation and SHA-256 hashes of `CHGCAR`, `AECCAR0`, `AECCAR2` and
+`POTCAR`. The original VASP files are excluded because POTCARs are licensed.
+
+</details>
+
+<details>
+<summary>Regenerate the quartz reference after an intentional method change</summary>
+
+From the repository root, run the [fixture generator](make_quartz.py)
+to overwrite the `DDEC6` section of `quartz.json` using the stored grids.
+Review the differences and explain why the results changed.
 
 ```bash
 uv run --locked python test/density_examples/make_quartz.py
+git diff -- test/density_examples/quartz.json
 ```
 
-Pass the original VASP directory to rebuild the grids and source metadata as
-well. [Fixture generator](make_quartz.py)
+Passing the original VASP directory as a positional argument also rebuilds
+the grid archives and source metadata.
+
+</details>
